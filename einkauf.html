@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2e6b3f">
+<title>Wocheneinkauf</title>
+<style>
+  :root {
+    --bg: #f7f8f5;
+    --card: #ffffff;
+    --text: #1a1f1b;
+    --muted: #6c746d;
+    --line: #e3e8e2;
+    --accent: #2e6b3f;
+    --accent-2: #2e7d32;
+    --check-bg: #eef2ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111412;
+      --card: #1b1f1c;
+      --text: #ecf1ec;
+      --muted: #929b93;
+      --line: #2a302b;
+      --accent: #5fae75;
+      --accent-2: #66bb6a;
+      --check-bg: #222823;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111412;
+    --card: #1b1f1c;
+    --text: #ecf1ec;
+    --muted: #929b93;
+    --line: #2a302b;
+    --accent: #5fae75;
+    --accent-2: #66bb6a;
+    --check-bg: #222823;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 16px 16px calc(32px + env(safe-area-inset-bottom));
+    max-width: 560px;
+    margin: 0 auto;
+  }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 8px 0 16px; }
+  h1 { font-size: 1.5rem; margin: 0; }
+  #progress { color: var(--muted); font-size: .9rem; white-space: nowrap; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; position: sticky; top: 0; background: var(--bg); padding: 8px 0; z-index: 2; }
+  .tabs button {
+    flex: 1; font: inherit; font-weight: 600; padding: 10px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer;
+  }
+  .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .tabs .count { font-weight: 400; opacity: .8; font-size: .85rem; }
+  section.store { display: none; }
+  section.store.active { display: block; }
+  .group { background: var(--card); border: 1px solid var(--line); border-radius: 16px; margin-bottom: 14px; overflow: hidden; }
+  .group h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; padding: 12px 16px 6px; }
+  label.item {
+    display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-height: 52px;
+    border-top: 1px solid var(--line); cursor: pointer; user-select: none;
+  }
+  .group h2 + label.item { border-top: 0; }
+  label.item input { position: absolute; opacity: 0; pointer-events: none; }
+  .box {
+    flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--muted);
+    display: grid; place-items: center; transition: background .15s, border-color .15s;
+  }
+  .box svg { width: 14px; height: 14px; opacity: 0; stroke: #fff; }
+  .txt small { display: block; color: var(--muted); font-size: .82rem; }
+  input:checked + .box { background: var(--accent-2); border-color: var(--accent-2); }
+  input:checked + .box svg { opacity: 1; }
+  input:checked ~ .txt { text-decoration: line-through; color: var(--muted); }
+  label.item:has(input:checked) { background: var(--check-bg); }
+  .done-msg { display: none; text-align: center; color: var(--accent-2); font-weight: 600; margin: 4px 0 16px; }
+  section.store.complete .done-msg { display: block; }
+  footer { text-align: center; margin-top: 20px; }
+  footer button {
+    font: inherit; font-size: .9rem; color: var(--muted); background: none;
+    border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🛒 Wocheneinkauf</h1>
+  <span id="progress"></span>
+</header>
+
+<nav class="tabs">
+  <button data-tab="lebensmittel" class="active">🥕 Lebensmittel <span class="count" data-count="lebensmittel"></span></button>
+  <button data-tab="haushalt">🧽 Haushalt <span class="count" data-count="haushalt"></span></button>
+</nav>
+
+<section class="store active" id="lebensmittel"><p class="done-msg">✅ Lebensmittel erledigt!</p></section>
+<section class="store" id="haushalt"><p class="done-msg">✅ Haushalt erledigt!</p></section>
+
+<footer><button id="reset">Alle Häkchen zurücksetzen</button></footer>
+
+<script>
+(function () {
+  // [Text, Hinweis]
+  var LIST = {
+    lebensmittel: [
+      ['Obst & Gemüse', [
+        ['Snack-Obst & -Gemüse'],
+        ['Weißkohl'],
+        ['Kirschtomaten'],
+        ['Karotten'],
+        ['Hokkaido-Kürbis'],
+        ['Frischer Spinat'],
+        ['Zitronen']
+      ]],
+      ['Kühlregal', [
+        ['Milch'],
+        ['Butter'],
+        ['Eier'],
+        ['Halloumi', '4 Packungen'],
+        ['Weißer Grieche', 'Brotaufstrich'],
+        ['Scharfer Grieche', 'Brotaufstrich'],
+        ['Gnocchi']
+      ]],
+      ['Brot', [
+        ['Semmeln']
+      ]],
+      ['Vorrat & Getränke', [
+        ['Kaffee'],
+        ['Saft'],
+        ['Weiße Bohnen'],
+        ['Dosentomaten'],
+        ['Rote Linsen']
+      ]]
+    ],
+    haushalt: [
+      ['Mitnehmen', [
+        ['Pfand', 'alles mitnehmen'],
+        ['SodaStream-Zylinder', 'leeren Zylinder zum Tauschen mitnehmen']
+      ]],
+      ['Haushalt & Putzen', [
+        ['Feinwaschmittel'],
+        ['Mülltüten'],
+        ['Backpapier'],
+        ['Schwamm'],
+        ['Lappen'],
+        ['Mottenfallen'],
+        ['Mückenfallen']
+      ]],
+      ['Drogerie', [
+        ['Bullrichsalz']
+      ]]
+    ]
+  };
+
+  var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+  function esc(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+
+  Object.keys(LIST).forEach(function (sid) {
+    var sec = document.getElementById(sid);
+    LIST[sid].forEach(function (g) {
+      var div = document.createElement('div');
+      div.className = 'group';
+      var html = '<h2>' + esc(g[0]) + '</h2>';
+      g[1].forEach(function (it) {
+        html += '<label class="item"><input type="checkbox" data-id="' + sid + ':' + esc(it[0]) + '"><span class="box">' + CHECK +
+          '</span><span class="txt">' + esc(it[0]) + (it[1] ? '<small>' + esc(it[1]) + '</small>' : '') + '</span></label>';
+      });
+      div.innerHTML = html;
+      sec.appendChild(div);
+    });
+  });
+
+  var KEY = 'wocheneinkauf-v1';
+  var boxes = Array.prototype.slice.call(document.querySelectorAll('input[type=checkbox]'));
+
+  function load() {
+    try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; }
+  }
+  function save() {
+    var s = {};
+    boxes.forEach(function (b) { if (b.checked) s[b.dataset.id] = 1; });
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {}
+  }
+  function update() {
+    var total = 0, done = 0;
+    document.querySelectorAll('section.store').forEach(function (sec) {
+      var all = sec.querySelectorAll('input'), c = sec.querySelectorAll('input:checked').length;
+      total += all.length; done += c;
+      document.querySelector('[data-count="' + sec.id + '"]').textContent = c + '/' + all.length;
+      sec.classList.toggle('complete', c === all.length);
+    });
+    document.getElementById('progress').textContent = done + ' / ' + total + ' erledigt';
+  }
+
+  var state = load();
+  boxes.forEach(function (b) {
+    b.checked = !!state[b.dataset.id];
+    b.addEventListener('change', function () {
+      if (navigator.vibrate) { try { navigator.vibrate(10); } catch (e) {} }
+      save(); update();
+    });
+  });
+
+  document.querySelectorAll('.tabs button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.tabs button').forEach(function (x) { x.classList.toggle('active', x === btn); });
+      document.querySelectorAll('section.store').forEach(function (s) { s.classList.toggle('active', s.id === btn.dataset.tab); });
+      try { localStorage.setItem(KEY + '-tab', btn.dataset.tab); } catch (e) {}
+    });
+  });
+  try {
+    var t = localStorage.getItem(KEY + '-tab');
+    if (t) { var btn = document.querySelector('.tabs button[data-tab="' + t + '"]'); if (btn) btn.click(); }
+  } catch (e) {}
+
+  document.getElementById('reset').addEventListener('click', function () {
+    if (!confirm('Wirklich alle Häkchen entfernen?')) return;
+    boxes.forEach(function (b) { b.checked = false; });
+    save(); update();
+  });
+
+  update();
+})();
+</script>
+</body>
+</html>
