@@ -9,16 +9,21 @@ Gemeinsame Einkaufsliste zum Abhaken.
 ## Betrieb
 
 ```sh
-cp .env.example .env   # optional ANTHROPIC_API_KEY eintragen
-docker compose up -d   # läuft auf Port 8090
+cp .env.example .env   # optional: Modell oder KI-Anbieter ändern
+docker compose up -d   # läuft auf Port 8090, braucht das Docker-Netz "ai" mit dem Ollama-Container
 ```
 
 Die Liste liegt in `./data/list.json`. Beim ersten Start wird sie aus `seed.json` befüllt.
 
 ### Rezept-Import
 
-- **Link:** Seiten mit Rezept-Daten (Chefkoch, Lecker, …) funktionieren auch ohne API-Key.
-- **Screenshot und sonstige Seiten:** brauchen `ANTHROPIC_API_KEY`. Die Zutaten werden dann von Claude ausgelesen und den Abteilungen zugeordnet.
+Läuft über den lokalen Ollama-Container (`http://ollama:11434` im Docker-Netz `ai`) mit `qwen3.5:4b`.
+Das Modell muss Bilder verstehen; ändern über `OLLAMA_MODEL` in `.env`.
+Die Abteilungen werden per Stichwortliste zugeordnet (`GROUP_WORDS` in `server.js`).
+
+- **Link:** Seiten mit Rezept-Daten (Chefkoch, Lecker, …) funktionieren auch ganz ohne KI.
+- **Screenshot und sonstige Seiten:** brauchen die KI. Der erste Import nach einer Pause dauert länger, weil Ollama das Modell erst lädt.
+- Alternativ Claude: `OLLAMA_URL=` leer setzen und `ANTHROPIC_API_KEY` eintragen.
 
 ## Image bauen
 

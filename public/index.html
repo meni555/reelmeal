@@ -259,7 +259,7 @@
   function msg(t, err) { var m = $('#impMsg'); m.innerHTML = t || ''; m.className = 'msg' + (err ? ' err' : ''); }
   function busy(on) {
     ['#impUrlBtn', '#impShotBtn', '#impUrl'].forEach(function (s) { $(s).disabled = on; });
-    if (on) msg('<span class="spinner"></span>Rezept wird gelesen … das kann ein paar Sekunden dauern.');
+    if (on) msg('<span class="spinner"></span>Rezept wird gelesen … das kann bis zu einer Minute dauern.');
   }
   function resetDlg() { result = null; $('#impPreview').innerHTML = ''; $('#impAdd').hidden = true; $('#impUrl').value = ''; msg(''); busy(false); }
 

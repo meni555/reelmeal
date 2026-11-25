@@ -14,7 +14,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'list.json');
 const MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
 const OLLAMA_URL = (process.env.OLLAMA_URL || '').replace(/\/+$/, '');
-const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen3.5:0.8b';
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen3.5:4b';
 // KI-Anbieter: Ollama hat Vorrang, sonst Claude (falls API-Key gesetzt)
 const anthropic = !OLLAMA_URL && process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 const AI = OLLAMA_URL ? `Ollama (${OLLAMA_MODEL})` : anthropic ? `Claude (${MODEL})` : null;
@@ -134,7 +134,7 @@ async function askOllama(content) {
         stream: false,
         think: false,
         format: ITEM_SCHEMA,
-        options: { temperature: 0 },
+        options: { temperature: 0, num_ctx: Number(process.env.OLLAMA_NUM_CTX || 8192) },
         messages: [
           { role: 'system', content: SYSTEM },
           { role: 'user', content: text, ...(images.length ? { images } : {}) }
@@ -226,7 +226,9 @@ const QTY_RE = new RegExp(`^((?:ca\\.\\s*)?[\\d½¼¾⅓⅔.,/\\s–-]+\\s*(?:${
 const PANTRY_RE = /^(salz|pfeffer|öl|olivenöl|wasser|zucker|mehl)\b/i;
 function splitIngredient(s) {
   const m = QTY_RE.exec(s);
-  const name = (m ? m[2] : s).replace(/,.*$/, '').replace(/\s*\(.*?\)\s*/g, ' ').trim() || s;
+  const name = (m ? m[2] : s)
+    .replace(/^[,\s]*((gestr|gehäuft|evtl|ggf|etwas|n\.\s*b)\.?[,\s]+)*/i, '')
+    .replace(/,.*$/, '').replace(/\s*\(.*?\)\s*/g, ' ').trim() || s;
   return { name: name.charAt(0).toUpperCase() + name.slice(1), note: m ? m[1].trim() : '', group: 'Sonstiges', pantry: PANTRY_RE.test(name) };
 }
 
@@ -253,19 +255,26 @@ function tidy(result, trustModel) {
       pantry: trustModel ? !!it.pantry : PANTRY_RE.test(name) || /^(salz|pfeffer|wasser)$/i.test(name)
     };
   }).filter(it => it.name);
-  return { title: clean(result?.title, 200), items };
+  // gleiche Zutaten zusammenfassen ("300 g + 275 g")
+  const merged = new Map();
+  for (const it of items) {
+    const key = it.name.toLowerCase();
+    const prev = merged.get(key);
+    if (!prev) merged.set(key, it);
+    else if (it.note) prev.note = prev.note ? `${prev.note} + ${it.note}` : it.note;
+  }
+  return { title: clean(result?.title, 200), items: [...merged.values()] };
 }
 
 async function importFromUrl(url) {
   const html = await fetchPage(url);
   const ld = findRecipeJsonLd(html);
-  if (!AI) {
-    if (!ld) throw new Error('Kein Rezept auf der Seite gefunden (für andere Seiten wird eine KI-Anbindung benötigt).');
-    return tidy({ title: ld.title, items: ld.ingredients.map(splitIngredient) }, false);
-  }
+  // Strukturierte Rezeptdaten direkt auswerten; nur Claude ist dabei besser als die Regeln
+  if (ld && !anthropic) return tidy({ title: ld.title, items: ld.ingredients.map(splitIngredient) }, false);
+  if (!AI) throw new Error('Kein Rezept auf der Seite gefunden (für andere Seiten wird eine KI-Anbindung benötigt).');
   const source = ld
     ? `Rezept "${ld.title}" – Zutaten:\n${ld.ingredients.join('\n')}`
-    : `Text einer Rezeptseite (${url}):\n\n${htmlToText(html).slice(0, OLLAMA_URL ? 20000 : 60000)}`;
+    : `Text einer Rezeptseite (${url}):\n\n${htmlToText(html).slice(0, OLLAMA_URL ? 15000 : 60000)}`;
   return tidy(await askAI([{ type: 'text', text: source }]), !OLLAMA_URL);
 }
 
