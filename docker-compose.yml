@@ -8,6 +8,7 @@ services:
     environment:
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
+      MEALIE_URL: ${MEALIE_URL:-http://mealie.local:9925}
     env_file:
       - path: .env
         required: false

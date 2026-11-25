@@ -44,3 +44,9 @@ node server.js   # http://localhost:8080
 Über HTTPS (z. B. `https://shop.example.com`) lässt sich die Liste als App installieren:
 Android/Chrome „Zum Startbildschirm hinzufügen“ bzw. „App installieren“, iOS/Safari „Teilen → Zum Home-Bildschirm“.
 Der Service Worker (`public/sw.js`) lädt immer zuerst vom Server und zeigt offline die zuletzt geladene Liste.
+
+## Bekannte Rezepte & Mealie
+
+Im Import-Dialog gibt es oben ein Dropdown „Bekanntes Rezept“. Es zeigt:
+- **Gemerkt** – importierte Rezepte, bei denen „Als bekanntes Rezept merken“ angehakt war (gespeichert in `data/recipes.json`, inkl. gewählter Abteilungen; abgewählte Zutaten gelten beim nächsten Mal als Vorrat).
+- **Mealie** – alle Rezepte aus Mealie (`MEALIE_URL`, Standard `http://mealie.local:9925`). Dafür in Mealie unter *Profil → API-Tokens* einen Token erzeugen und als `MEALIE_TOKEN=…` in die `.env` neben der `docker-compose.yml` schreiben, dann `docker compose up -d`.

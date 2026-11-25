@@ -17,6 +17,9 @@ const OLLAMA_URL = (process.env.OLLAMA_URL || '').replace(/\/+$/, '');
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen3.5:4b';
 // KI-Anbieter: Ollama hat Vorrang, sonst Claude (falls API-Key gesetzt)
 const anthropic = !OLLAMA_URL && process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
+const MEALIE_URL = (process.env.MEALIE_URL || '').replace(/\/+$/, '');
+const MEALIE_TOKEN = process.env.MEALIE_TOKEN || '';
+const RECIPES_FILE = path.join(DATA_DIR, 'recipes.json');
 const AI = OLLAMA_URL ? `Ollama (${OLLAMA_MODEL})` : anthropic ? `Claude (${MODEL})` : null;
 
 export const GROUPS = {
@@ -288,6 +291,70 @@ async function importFromImage(dataUrl) {
   ]), !OLLAMA_URL);
 }
 
+// ---------- Bekannte Rezepte (lokal gespeichert + Mealie) ----------
+let recipes = [];
+async function loadRecipes() {
+  try { recipes = JSON.parse(await fs.readFile(RECIPES_FILE, 'utf8')); } catch { recipes = []; }
+}
+let savingRecipes = Promise.resolve();
+function saveRecipes() {
+  savingRecipes = savingRecipes.then(async () => {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.writeFile(RECIPES_FILE + '.tmp', JSON.stringify(recipes, null, 1));
+    await fs.rename(RECIPES_FILE + '.tmp', RECIPES_FILE);
+  }).catch(e => console.error('Rezepte speichern fehlgeschlagen:', e));
+  return savingRecipes;
+}
+function storeRecipe(body) {
+  const r = tidy(body, true);
+  if (!r.title || !r.items.length) throw Object.assign(new Error('Rezept braucht Titel und Zutaten.'), { status: 400 });
+  const source = /^https?:\/\//i.test(body.source || '') ? clean(body.source, 500) : '';
+  const existing = recipes.find(x => x.title.toLowerCase() === r.title.toLowerCase());
+  if (existing) Object.assign(existing, { items: r.items, source });
+  else recipes.push({ id: newId(), title: r.title, source, items: r.items });
+  recipes.sort((a, b) => a.title.localeCompare(b.title, 'de'));
+  return saveRecipes();
+}
+
+async function mealie(pathAndQuery) {
+  const res = await fetch(MEALIE_URL + pathAndQuery, {
+    headers: { authorization: `Bearer ${MEALIE_TOKEN}`, accept: 'application/json' },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (res.status === 401 || res.status === 403) throw Object.assign(new Error('Mealie lehnt den Zugriff ab (MEALIE_TOKEN prüfen).'), { status: 502 });
+  if (res.status === 404) throw Object.assign(new Error('Rezept nicht in Mealie gefunden.'), { status: 404 });
+  if (!res.ok) throw Object.assign(new Error(`Mealie antwortet mit Fehler ${res.status}.`), { status: 502 });
+  return res.json();
+}
+async function mealieList() {
+  const out = [];
+  for (let page = 1; page <= 20; page++) {
+    const r = await mealie(`/api/recipes?page=${page}&perPage=200&orderBy=name&orderDirection=asc`);
+    for (const it of r.items || []) if (it.slug && it.name) out.push({ id: it.slug, title: clean(it.name, 200) });
+    if (!r.total_pages || page >= r.total_pages) break;
+  }
+  return out;
+}
+function fmtQty(q) {
+  if (!q) return '';
+  const fr = { 0.25: '¼', 0.5: '½', 0.75: '¾' }, whole = Math.floor(q), rest = Math.round((q - whole) * 100) / 100;
+  if (fr[rest]) return (whole ? whole + ' ' : '') + fr[rest];
+  return String(Math.round(q * 100) / 100).replace('.', ',');
+}
+async function mealieRecipe(slug) {
+  const r = await mealie(`/api/recipes/${encodeURIComponent(slug)}`);
+  const items = (r.recipeIngredient || []).map(ing => {
+    const food = ing.food?.name;
+    if (food) {
+      const unit = ing.unit ? ing.unit.abbreviation || ing.unit.name : '';
+      return { name: food.charAt(0).toUpperCase() + food.slice(1), note: [fmtQty(ing.quantity), unit].filter(Boolean).join(' '), pantry: PANTRY_RE.test(food) };
+    }
+    const text = clean(ing.originalText || ing.display || ing.note, 300);
+    return text ? splitIngredient(text) : null;
+  }).filter(Boolean);
+  return { ...tidy({ title: r.name, items }, false), source: `mealie:${slug}` };
+}
+
 // ---------- HTTP ----------
 async function readBody(req, limit) {
   const chunks = []; let size = 0;
@@ -335,6 +402,30 @@ const server = http.createServer(async (req, res) => {
       if (applyOp(op)) { state.version++; await saveState(); broadcast(); }
       return json(res, 200, { version: state.version });
     }
+    if (req.method === 'GET' && url.pathname === '/api/recipes') {
+      const out = { saved: recipes.map(r => ({ id: r.id, title: r.title })), mealie: null };
+      if (MEALIE_URL) {
+        try { out.mealie = await mealieList(); } catch (e) { out.mealieError = e.message.includes('Mealie') ? e.message : 'Mealie nicht erreichbar.'; }
+      }
+      return json(res, 200, out);
+    }
+    let m = /^\/api\/recipes\/(saved|mealie)\/([\w-]{1,200})$/.exec(url.pathname);
+    if (m && req.method === 'GET') {
+      if (m[1] === 'mealie') {
+        if (!MEALIE_URL) return json(res, 404, { error: 'Mealie ist nicht eingerichtet.' });
+        return json(res, 200, await mealieRecipe(m[2]));
+      }
+      const r = recipes.find(x => x.id === m[2]);
+      return r ? json(res, 200, r) : json(res, 404, { error: 'Rezept nicht gefunden.' });
+    }
+    if (m && m[1] === 'saved' && req.method === 'DELETE') {
+      recipes = recipes.filter(x => x.id !== m[2]); await saveRecipes();
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/recipes') {
+      await storeRecipe(await readBody(req, 200_000));
+      return json(res, 200, { ok: true });
+    }
     if (req.method === 'POST' && url.pathname === '/api/import') {
       const body = await readBody(req, 15_000_000);
       const result = body.url ? await importFromUrl(String(body.url)) : await importFromImage(body.image);
@@ -350,4 +441,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 await loadState();
-server.listen(PORT, () => console.log(`Einkaufsliste läuft auf Port ${PORT} (KI-Import: ${AI || 'aus'})`));
+await loadRecipes();
+server.listen(PORT, () => console.log(`Einkaufsliste läuft auf Port ${PORT} (KI-Import: ${AI || 'aus'}, Mealie: ${MEALIE_URL || 'aus'})`));

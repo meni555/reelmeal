@@ -27,6 +27,7 @@
     --bg: #111412; --card: #1b1f1c; --text: #ecf1ec; --muted: #929b93; --line: #2a302b;
     --accent: #5fae75; --accent-2: #66bb6a; --check-bg: #222823; --danger: #ef6b5f;
   }
+  [hidden] { display: none !important; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; }
   body {
@@ -114,6 +115,14 @@
   .preview .row:has(input:checked) { background: none; }
   .preview .row:has(input:not(:checked)) { opacity: .5; }
   .preview .row:has(input:not(:checked)) select { display: none; }
+  .known { display: grid; gap: 6px; }
+  .imp-src.picked > :not(.known) { display: none; }
+  .known label { font-size: .85rem; color: var(--muted); }
+  .known small { color: var(--muted); font-size: .8rem; }
+  .opts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: .92rem; }
+  .opts label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
+  .opts input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent-2); }
+  .linkbtn { border: 0; background: none; color: var(--danger); font-size: .9rem; min-height: 44px; padding: 0 4px; }
   .dlg-actions { display: flex; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
   .dlg-actions:has(#impAdd[hidden]) { display: none; }
   .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
@@ -158,6 +167,12 @@
   </div>
   <div class="dlg-body">
   <div class="imp-src" id="impSrc">
+    <div class="known">
+      <label for="knownSel">Bekanntes Rezept</label>
+      <select id="knownSel"><option value="">Rezepte werden geladen …</option></select>
+      <small id="knownInfo" hidden></small>
+    </div>
+    <div class="or">oder neu importieren</div>
     <div class="line">
       <input type="url" id="impUrl" placeholder="Link zum Rezept einfügen" inputmode="url">
       <button class="btn primary" id="impUrlBtn">Laden</button>
@@ -168,6 +183,10 @@
   </div>
   <p class="msg" id="impMsg"></p>
   <div class="preview" id="impPreview"></div>
+  <div class="opts" id="impOpts" hidden>
+    <label id="saveWrap"><input type="checkbox" id="impSave" checked> Als bekanntes Rezept merken</label>
+    <button class="linkbtn" id="impForget" type="button" hidden>Aus bekannten Rezepten entfernen</button>
+  </div>
   </div>
   <div class="dlg-actions">
     <button class="btn" id="impCancel">Schließen</button>
@@ -295,13 +314,54 @@
   var dlg = $('#importDlg'), result = null;
   function msg(t, err) { var m = $('#impMsg'); m.innerHTML = t || ''; m.className = 'msg' + (err ? ' err' : ''); }
   function busy(on) {
-    ['#impUrlBtn', '#impShotBtn', '#impUrl'].forEach(function (s) { $(s).disabled = on; });
+    ['#impUrlBtn', '#impShotBtn', '#impUrl', '#knownSel'].forEach(function (s) { $(s).disabled = on; });
     if (on) msg('<span class="spinner"></span>Rezept wird gelesen … das kann bis zu einer Minute dauern.');
   }
-  function resetDlg() { result = null; $('#impPreview').innerHTML = ''; $('#impAdd').hidden = true; $('#impUrl').value = ''; msg(''); busy(false); }
+  function clearPreview() { $('#impSrc').classList.remove('picked'); result = null; $('#impPreview').innerHTML = ''; $('#impAdd').hidden = true; $('#impOpts').hidden = true; }
+  function resetDlg() { clearPreview(); $('#impUrl').value = ''; $('#knownSel').value = ''; msg(''); busy(false); }
+
+  // ---------- Bekannte Rezepte ----------
+  function loadKnown() {
+    var sel = $('#knownSel'), info = $('#knownInfo');
+    fetch('/api/recipes').then(function (r) { return r.json(); }).then(function (d) {
+      var html = '<option value="">– Rezept auswählen –</option>';
+      function grp(label, kind, list) {
+        if (!list || !list.length) return '';
+        return '<optgroup label="' + esc(label) + '">' + list.map(function (r) {
+          return '<option value="' + kind + '/' + esc(r.id) + '">' + esc(r.title) + '</option>';
+        }).join('') + '</optgroup>';
+      }
+      html += grp('Gemerkt', 'saved', d.saved) + grp('Mealie', 'mealie', d.mealie);
+      sel.innerHTML = html;
+      var none = !(d.saved && d.saved.length) && !(d.mealie && d.mealie.length);
+      info.hidden = !(none || d.mealieError);
+      info.textContent = d.mealieError || (none ? 'Noch keine bekannten Rezepte – importierte Rezepte lassen sich unten merken.' : '');
+    }).catch(function () { sel.innerHTML = '<option value="">Offline – keine Rezepte</option>'; });
+  }
+  $('#knownSel').addEventListener('change', function () {
+    var v = this.value;
+    if (!v) { clearPreview(); msg(''); return; }
+    var kind = v.split('/')[0];
+    clearPreview(); busy(true);
+    msg('<span class="spinner"></span>Rezept wird geladen …');
+    fetch('/api/recipes/' + v).then(function (r) {
+      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Fehler'); return j; });
+    }).then(function (r) {
+      busy(false);
+      showPreview(r, { kind: kind, id: v.split('/')[1] });
+      $('#impSrc').classList.add('picked');
+    }).catch(function (e) { busy(false); msg(e.message, true); });
+  });
+  $('#impForget').addEventListener('click', function () {
+    if (!result || !result.from || result.from.kind !== 'saved') return;
+    if (!confirm('„' + result.title + '“ aus den bekannten Rezepten entfernen?')) return;
+    fetch('/api/recipes/saved/' + result.from.id, { method: 'DELETE' }).then(function () {
+      resetDlg(); loadKnown(); msg('Rezept entfernt.');
+    });
+  });
 
   $('#openImport').addEventListener('click', function () {
-    resetDlg();
+    resetDlg(); loadKnown();
     if (!ai) msg('Hinweis: Ohne KI-Anbindung funktionieren nur Links von Rezeptseiten mit Rezept-Daten (z. B. Chefkoch), kein Screenshot-Import.');
     dlg.showModal();
   });
@@ -310,11 +370,16 @@
   dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
 
   function runImport(body) {
-    busy(true); $('#impPreview').innerHTML = ''; $('#impAdd').hidden = true;
+    busy(true); clearPreview(); $('#knownSel').value = '';
     api('/api/import', body).then(function (r) {
       busy(false);
+      showPreview(r, { kind: 'import', source: body.url || '' });
+    }).catch(function (e) { busy(false); msg(e.message, true); });
+  }
+
+  function showPreview(r, from) {
       if (!r.items || !r.items.length) { msg('Keine Zutaten gefunden.', true); return; }
-      result = r;
+      result = r; result.from = from;
       msg('<b>' + esc(r.title || 'Rezept') + '</b><br>' + r.items.length + ' Zutaten – abwählen, was schon da ist:');
       var opts = groups.lebensmittel.map(function (g) { return '<option>' + esc(g) + '</option>'; }).join('');
       $('#impPreview').innerHTML = '<div class="group">' + r.items.map(function (it, n) {
@@ -324,7 +389,11 @@
       }).join('') + '</div>';
       r.items.forEach(function (it, n) { var s = document.querySelector('[data-g="' + n + '"]'); s.value = groups.lebensmittel.indexOf(it.group) >= 0 ? it.group : 'Sonstiges'; });
       $('#impAdd').hidden = false; updateAddBtn();
-    }).catch(function (e) { busy(false); msg(e.message, true); });
+      $('#impOpts').hidden = false;
+      $('#saveWrap').hidden = from.kind === 'saved';
+      $('#impSave').checked = from.kind === 'import';
+      $('#saveWrap').lastChild.textContent = from.kind === 'mealie' ? ' Auch lokal merken (mit meinen Abteilungen)' : ' Als bekanntes Rezept merken';
+      $('#impForget').hidden = from.kind !== 'saved';
   }
 
   $('#impUrlBtn').addEventListener('click', function () {
@@ -381,6 +450,17 @@
       });
     });
     if (!items.length) { msg('Nichts ausgewählt.', true); return; }
+    if (result.title && ($('#impSave').checked || result.from.kind === 'saved')) {
+      // Auswahl und Abteilungen merken: abgewählte Zutaten gelten künftig als Vorrat
+      api('/api/recipes', {
+        title: result.title,
+        source: result.from.source || (result.from.kind === 'mealie' ? '' : result.source || ''),
+        items: result.items.map(function (it, n) {
+          return { name: it.name, note: it.note, group: document.querySelector('[data-g="' + n + '"]').value,
+                   pantry: !document.querySelector('#impPreview input[data-n="' + n + '"]').checked };
+        })
+      }).catch(function () {});
+    }
     op({ type: 'add', items: items });
     tab = 'lebensmittel'; render();
     dlg.close();
