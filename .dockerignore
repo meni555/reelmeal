@@ -1,2 +1,6 @@
 *
-!einkauf.html
+!package.json
+!package-lock.json
+!server.js
+!seed.json
+!public/

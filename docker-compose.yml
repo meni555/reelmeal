@@ -1,0 +1,12 @@
+services:
+  einkauf:
+    image: registry.example.com/you/einkauf:latest
+    container_name: einkauf
+    restart: unless-stopped
+    ports:
+      - "8090:8080"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - ./data:/data
