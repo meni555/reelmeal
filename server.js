@@ -13,7 +13,11 @@ const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'list.json');
 const MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
-const anthropic = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
+const OLLAMA_URL = (process.env.OLLAMA_URL || '').replace(/\/+$/, '');
+const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen3.5:0.8b';
+// KI-Anbieter: Ollama hat Vorrang, sonst Claude (falls API-Key gesetzt)
+const anthropic = !OLLAMA_URL && process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
+const AI = OLLAMA_URL ? `Ollama (${OLLAMA_MODEL})` : anthropic ? `Claude (${MODEL})` : null;
 
 export const GROUPS = {
   lebensmittel: ['Obst & Gemüse', 'Kühlregal', 'Fleisch & Fisch', 'Brot', 'Vorrat & Getränke', 'Tiefkühl', 'Gewürze', 'Sonstiges'],
@@ -111,6 +115,40 @@ Artikelnamen kurz halten (ohne Mengen, ohne Zubereitungshinweise wie "gehackt").
 Ordne jede Zutat der passenden Supermarkt-Abteilung zu.
 Wenn auf dem Bild oder im Text kein Rezept zu erkennen ist, gib eine leere items-Liste zurück.`;
 
+// content: Liste aus {type:'text', text} und {type:'image', source:{data}}
+async function askAI(content) {
+  return OLLAMA_URL ? askOllama(content) : askClaude(content);
+}
+
+async function askOllama(content) {
+  const text = content.filter(c => c.type === 'text').map(c => c.text).join('\n\n');
+  const images = content.filter(c => c.type === 'image').map(c => c.source.data);
+  let res;
+  try {
+    res = await fetch(`${OLLAMA_URL}/api/chat`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      signal: AbortSignal.timeout(Number(process.env.OLLAMA_TIMEOUT_MS || 180000)),
+      body: JSON.stringify({
+        model: OLLAMA_MODEL,
+        stream: false,
+        think: false,
+        format: ITEM_SCHEMA,
+        options: { temperature: 0 },
+        messages: [
+          { role: 'system', content: SYSTEM },
+          { role: 'user', content: text, ...(images.length ? { images } : {}) }
+        ]
+      })
+    });
+  } catch (e) {
+    throw new Error(e.name === 'TimeoutError' ? 'Die KI hat zu lange gebraucht.' : 'KI-Server (Ollama) nicht erreichbar.');
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`Ollama-Fehler: ${body.error || res.status}`);
+  try { return JSON.parse(body.message?.content || ''); } catch { throw new Error('Die KI hat keine gültige Antwort geliefert.'); }
+}
+
 async function askClaude(content) {
   const msg = await anthropic.beta.messages.create({
     model: MODEL,
@@ -192,27 +230,53 @@ function splitIngredient(s) {
   return { name: name.charAt(0).toUpperCase() + name.slice(1), note: m ? m[1].trim() : '', group: 'Sonstiges', pantry: PANTRY_RE.test(name) };
 }
 
+// Abteilung per Stichwort (zuverlässiger als kleine lokale Modelle)
+const GROUP_WORDS = [
+  ['Vorrat & Getränke', /(brühe|fond|kokosmilch|dosen|passiert|tomatenmark|currypaste|apfelmus|linsen|kichererbse|weiße bohnen|kidneybohnen|sojasauce|essig)/i],
+  ['Gewürze', /(\bsalz\b|^salz|pfeffer|paprikapulver|curry(?!paste)|kurkuma|kreuzkümmel|kümmel|zimt|muskat|chiliflocken|oregano|thymian getr|garam masala|lorbeer|nelke|vanill|backpulver|natron|gewürz)/i],
+  ['Fleisch & Fisch', /(fleisch|hack|huhn|hähnchen|pute|rind|schwein|speck|schinken|wurst|salami|lachs|thunfisch|fisch|garnele|shrimp|bacon|chorizo|lamm)/i],
+  ['Kühlregal', /(milch(?!reis)|sahne|schmand|crème|creme fra|joghurt|quark|butter|käse|parmesan|mozzarella|feta|halloumi|ricotta|frischkäse|\bei(er)?\b|\bei\(er\)|tofu|gnocchi|blätterteig|hefe)/i],
+  ['Obst & Gemüse', /(kürbis|zwiebel|knoblauch|ingwer|tomate(?!nmark)|paprika(?!pulver)|karotte|möhre|kartoffel|spinat|salat|gurke|zucchini|aubergine|brokkoli|blumenkohl|kohl|lauch|porree|sellerie|pilz|champignon|apfel|äpfel|banane|zitrone|limette|orange|beere|petersilie|koriander|basilikum|schnittlauch|minze|dill|frühlingszwiebel|chili(?!flocken)|avocado|mais(?!stärke)|erbse(?!n.*dose)|bohne(?!n.*dose)|rucola|fenchel|rote bete|süßkartoffel|obst|gemüse)/i],
+  ['Brot', /(brot|brötchen|semmel|toast|baguette|wrap|tortilla|fladenbrot|pita)/i],
+  ['Tiefkühl', /(tiefkühl|\btk\b|gefroren)/i],
+  ['Vorrat & Getränke', /(linsen|reis|nudel|pasta|spaghetti|mehl|zucker|öl|essig|brühe|fond|kokosmilch|dose|passiert|tomatenmark|kichererbse|bohnen|senf|ketchup|sojasauce|currypaste|honig|sirup|nüsse|mandel|haferflocken|stärke|wein|saft|kaffee|tee|couscous|bulgur|quinoa|polenta|sauce)/i]
+];
+function groupFor(name) { const hit = GROUP_WORDS.find(([, re]) => re.test(name)); return hit ? hit[0] : null; }
+
+function tidy(result, trustModel) {
+  const items = (Array.isArray(result?.items) ? result.items : []).map(it => {
+    const name = clean(it.name);
+    return {
+      name,
+      note: clean(it.note, 200),
+      group: groupFor(name) || (trustModel && GROUPS.lebensmittel.includes(it.group) ? it.group : 'Sonstiges'),
+      pantry: trustModel ? !!it.pantry : PANTRY_RE.test(name) || /^(salz|pfeffer|wasser)$/i.test(name)
+    };
+  }).filter(it => it.name);
+  return { title: clean(result?.title, 200), items };
+}
+
 async function importFromUrl(url) {
   const html = await fetchPage(url);
   const ld = findRecipeJsonLd(html);
-  if (!anthropic) {
-    if (!ld) throw new Error('Kein Rezept auf der Seite gefunden (für andere Seiten wird ein ANTHROPIC_API_KEY benötigt).');
-    return { title: ld.title, items: ld.ingredients.map(splitIngredient) };
+  if (!AI) {
+    if (!ld) throw new Error('Kein Rezept auf der Seite gefunden (für andere Seiten wird eine KI-Anbindung benötigt).');
+    return tidy({ title: ld.title, items: ld.ingredients.map(splitIngredient) }, false);
   }
   const source = ld
     ? `Rezept "${ld.title}" – Zutaten:\n${ld.ingredients.join('\n')}`
-    : `Text einer Rezeptseite (${url}):\n\n${htmlToText(html).slice(0, 60000)}`;
-  return askClaude([{ type: 'text', text: source }]);
+    : `Text einer Rezeptseite (${url}):\n\n${htmlToText(html).slice(0, OLLAMA_URL ? 20000 : 60000)}`;
+  return tidy(await askAI([{ type: 'text', text: source }]), !OLLAMA_URL);
 }
 
 async function importFromImage(dataUrl) {
-  if (!anthropic) throw new Error('Für den Screenshot-Import wird ein ANTHROPIC_API_KEY benötigt.');
+  if (!AI) throw new Error('Für den Screenshot-Import wird eine KI-Anbindung benötigt (OLLAMA_URL oder ANTHROPIC_API_KEY).');
   const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/s.exec(dataUrl || '');
   if (!m) throw new Error('Bild konnte nicht gelesen werden (PNG, JPEG, WebP oder GIF).');
-  return askClaude([
+  return tidy(await askAI([
     { type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } },
     { type: 'text', text: 'Lies das Rezept auf diesem Screenshot und erstelle daraus die Einkaufsliste.' }
-  ]);
+  ]), !OLLAMA_URL);
 }
 
 // ---------- HTTP ----------
@@ -234,7 +298,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
       return res.end(await fs.readFile(path.join(__dirname, 'public', 'index.html')));
     }
-    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!anthropic });
+    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!AI });
     if (req.method === 'GET' && url.pathname === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
       res.write(`data: ${JSON.stringify(state)}\n\n`);
@@ -262,4 +326,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 await loadState();
-server.listen(PORT, () => console.log(`Einkaufsliste läuft auf Port ${PORT} (KI-Import: ${anthropic ? 'an' : 'aus'})`));
+server.listen(PORT, () => console.log(`Einkaufsliste läuft auf Port ${PORT} (KI-Import: ${AI || 'aus'})`));

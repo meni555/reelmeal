@@ -265,7 +265,7 @@
 
   $('#openImport').addEventListener('click', function () {
     resetDlg();
-    if (!ai) msg('Hinweis: Ohne KI-Schlüssel funktionieren nur Links von Rezeptseiten mit Rezept-Daten (z. B. Chefkoch), kein Screenshot-Import.');
+    if (!ai) msg('Hinweis: Ohne KI-Anbindung funktionieren nur Links von Rezeptseiten mit Rezept-Daten (z. B. Chefkoch), kein Screenshot-Import.');
     dlg.showModal();
   });
   $('#impCancel').addEventListener('click', function () { dlg.close(); });
