@@ -300,12 +300,27 @@ function json(res, status, obj) {
   res.end(JSON.stringify(obj));
 }
 
+// Feste Liste statt Verzeichnis-Auslieferung – kein Pfad-Traversal möglich.
+const STATIC = {
+  '/sw.js': ['text/javascript; charset=utf-8', 'no-cache'],
+  '/manifest.webmanifest': ['application/manifest+json; charset=utf-8', 'no-cache'],
+  '/icon.svg': ['image/svg+xml', 'public, max-age=86400'],
+  '/icon-192.png': ['image/png', 'public, max-age=86400'],
+  '/icon-512.png': ['image/png', 'public, max-age=86400'],
+  '/apple-touch-icon.png': ['image/png', 'public, max-age=86400'],
+};
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
     if (req.method === 'GET' && url.pathname === '/') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
       return res.end(await fs.readFile(path.join(__dirname, 'public', 'index.html')));
+    }
+    if (req.method === 'GET' && STATIC[url.pathname]) {
+      const [type, cache] = STATIC[url.pathname];
+      res.writeHead(200, { 'content-type': type, 'cache-control': cache });
+      return res.end(await fs.readFile(path.join(__dirname, 'public', url.pathname.slice(1))));
     }
     if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!AI });
     if (req.method === 'GET' && url.pathname === '/api/events') {

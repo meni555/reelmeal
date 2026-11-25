@@ -38,3 +38,9 @@ docker push registry.example.com/you/einkauf:latest
 npm install
 node server.js   # http://localhost:8080
 ```
+
+## Als App installieren (PWA)
+
+Über HTTPS (z. B. `https://shop.example.com`) lässt sich die Liste als App installieren:
+Android/Chrome „Zum Startbildschirm hinzufügen“ bzw. „App installieren“, iOS/Safari „Teilen → Zum Home-Bildschirm“.
+Der Service Worker (`public/sw.js`) lädt immer zuerst vom Server und zeigt offline die zuletzt geladene Liste.
