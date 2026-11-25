@@ -3,6 +3,7 @@ services:
     image: registry.example.com/you/einkauf:latest
     container_name: einkauf
     restart: unless-stopped
+    network_mode: bridge
     ports:
       - "8090:8080"
     env_file:
