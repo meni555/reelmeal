@@ -7,6 +7,7 @@ import net from 'node:net';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
+import webpush from 'web-push';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -20,6 +21,9 @@ const anthropic = !OLLAMA_URL && process.env.ANTHROPIC_API_KEY ? new Anthropic()
 const MEALIE_URL = (process.env.MEALIE_URL || '').replace(/\/+$/, '');
 const MEALIE_TOKEN = process.env.MEALIE_TOKEN || '';
 const RECIPES_FILE = path.join(DATA_DIR, 'recipes.json');
+const PUSH_FILE = path.join(DATA_DIR, 'push.json');
+const PUSH_DELAY = Number(process.env.PUSH_DELAY_SECONDS || 30) * 1000;
+const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:einkauf@example.com';
 const AI = OLLAMA_URL ? `Ollama (${OLLAMA_MODEL})` : anthropic ? `Claude (${MODEL})` : null;
 
 export const GROUPS = {
@@ -355,6 +359,74 @@ async function mealieRecipe(slug) {
   return { ...tidy({ title: r.name, items }, false), source: `mealie:${slug}` };
 }
 
+// ---------- Push-Benachrichtigungen ----------
+// Änderungen werden gesammelt; erst wenn PUSH_DELAY lang nichts mehr passiert, geht EINE Nachricht raus.
+let push = { vapid: null, subs: [] };
+async function loadPush() {
+  try { push = JSON.parse(await fs.readFile(PUSH_FILE, 'utf8')); } catch {}
+  if (!push.vapid) { push.vapid = webpush.generateVAPIDKeys(); await savePush(); }
+  webpush.setVapidDetails(VAPID_SUBJECT, push.vapid.publicKey, push.vapid.privateKey);
+}
+let savingPush = Promise.resolve();
+function savePush() {
+  savingPush = savingPush.then(async () => {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.writeFile(PUSH_FILE + '.tmp', JSON.stringify(push));
+    await fs.rename(PUSH_FILE + '.tmp', PUSH_FILE);
+  }).catch(e => console.error('Push-Daten speichern fehlgeschlagen:', e));
+  return savingPush;
+}
+function validDevice(d) { return typeof d === 'string' && /^[\w-]{8,64}$/.test(d) ? d : 'unbekannt'; }
+
+const snapshot = () => new Map(state.items.map(i => [i.id, { name: i.name, checked: i.checked }]));
+let batch = null; // { start: Map, actors: Map<id, Set<device>>, timer }
+function recordChange(before, device) {
+  const after = snapshot();
+  const ids = new Set([...before.keys(), ...after.keys()]);
+  const changed = [...ids].filter(id => JSON.stringify(before.get(id)) !== JSON.stringify(after.get(id)));
+  if (!changed.length || !push.subs.length) return;
+  if (!batch) batch = { start: before, actors: new Map(), timer: null };
+  for (const id of changed) {
+    if (!batch.actors.has(id)) batch.actors.set(id, new Set());
+    batch.actors.get(id).add(device);
+  }
+  clearTimeout(batch.timer);
+  batch.timer = setTimeout(flushPush, PUSH_DELAY);
+}
+function listNames(names) {
+  return names.length > 6 ? `${names.slice(0, 5).join(', ')} und ${names.length - 5} weitere` : names.join(', ');
+}
+async function flushPush() {
+  const b = batch; batch = null;
+  if (!b) return;
+  const end = snapshot();
+  const changes = [];
+  for (const [id, devices] of b.actors) {
+    const a = b.start.get(id), z = end.get(id);
+    const kind = !a && z ? 'add' : a && !z ? 'del' : a && z && !a.checked && z.checked ? 'check' : a && z && a.checked && !z.checked ? 'uncheck' : null;
+    if (kind) changes.push({ kind, name: (z || a).name, devices });
+  }
+  if (!changes.length) return;
+  const LABEL = { add: '➕ Neu', check: '✔️ Abgehakt', uncheck: '↩️ Wieder offen', del: '🗑️ Entfernt' };
+  const gone = [];
+  await Promise.all(push.subs.map(async sub => {
+    // Wer alles selbst geändert hat, bekommt keine Nachricht
+    const mine = changes.filter(c => [...c.devices].some(d => d !== sub.device));
+    if (!mine.length) return;
+    const lines = Object.keys(LABEL).map(k => {
+      const names = mine.filter(c => c.kind === k).map(c => c.name);
+      return names.length ? `${LABEL[k]}: ${listNames(names)}` : null;
+    }).filter(Boolean);
+    try {
+      await webpush.sendNotification(sub.subscription, JSON.stringify({ title: 'Einkaufsliste geändert', body: lines.join('\n') }), { TTL: 6 * 3600, urgency: 'normal' });
+    } catch (e) {
+      if (e.statusCode === 404 || e.statusCode === 410) gone.push(sub.subscription.endpoint);
+      else console.error('Push fehlgeschlagen:', e.statusCode || '', e.body || e.message);
+    }
+  }));
+  if (gone.length) { push.subs = push.subs.filter(s => !gone.includes(s.subscription.endpoint)); await savePush(); }
+}
+
 // ---------- HTTP ----------
 async function readBody(req, limit) {
   const chunks = []; let size = 0;
@@ -399,8 +471,25 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/op') {
       const op = await readBody(req, 100_000);
-      if (applyOp(op)) { state.version++; await saveState(); broadcast(); }
+      const before = snapshot();
+      if (applyOp(op)) { state.version++; await saveState(); broadcast(); recordChange(before, validDevice(op.device)); }
       return json(res, 200, { version: state.version });
+    }
+    if (req.method === 'GET' && url.pathname === '/api/push/key') return json(res, 200, { key: push.vapid.publicKey });
+    if (req.method === 'POST' && url.pathname === '/api/push/subscribe') {
+      const { subscription: sub, device } = await readBody(req, 10_000);
+      if (!sub || typeof sub.endpoint !== 'string' || !/^https:\/\//.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys?.auth)
+        return json(res, 400, { error: 'Ungültige Push-Anmeldung.' });
+      push.subs = push.subs.filter(s => s.subscription.endpoint !== sub.endpoint);
+      push.subs.push({ subscription: { endpoint: sub.endpoint, keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) } }, device: validDevice(device) });
+      await savePush();
+      return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/push/unsubscribe') {
+      const { endpoint } = await readBody(req, 10_000);
+      push.subs = push.subs.filter(s => s.subscription.endpoint !== endpoint);
+      await savePush();
+      return json(res, 200, { ok: true });
     }
     if (req.method === 'GET' && url.pathname === '/api/recipes') {
       const out = { saved: recipes.map(r => ({ id: r.id, title: r.title })), mealie: null };
@@ -442,4 +531,5 @@ const server = http.createServer(async (req, res) => {
 
 await loadState();
 await loadRecipes();
+await loadPush();
 server.listen(PORT, () => console.log(`Einkaufsliste läuft auf Port ${PORT} (KI-Import: ${AI || 'aus'}, Mealie: ${MEALIE_URL || 'aus'})`));

@@ -50,3 +50,11 @@ Der Service Worker (`public/sw.js`) lädt immer zuerst vom Server und zeigt offl
 Im Import-Dialog gibt es oben ein Dropdown „Bekanntes Rezept“. Es zeigt:
 - **Gemerkt** – importierte Rezepte, bei denen „Als bekanntes Rezept merken“ angehakt war (gespeichert in `data/recipes.json`, inkl. gewählter Abteilungen; abgewählte Zutaten gelten beim nächsten Mal als Vorrat).
 - **Mealie** – alle Rezepte aus Mealie (`MEALIE_URL`, Standard `http://mealie.local:9925`). Dafür in Mealie unter *Profil → API-Tokens* einen Token erzeugen und als `MEALIE_TOKEN=…` in die `.env` neben der `docker-compose.yml` schreiben, dann `docker compose up -d`.
+
+## Push-Benachrichtigungen
+
+Unten auf der Seite „🔕 Benachrichtigungen an“ tippen (auf dem iPhone nur in der installierten App).
+Änderungen anderer Geräte (hinzugefügt, abgehakt, wieder offen, entfernt) werden gesammelt: Jede Änderung startet
+einen 30-Sekunden-Timer neu (`PUSH_DELAY_SECONDS`), erst wenn er abläuft, geht eine einzige Nachricht raus.
+Wer selbst geändert hat, bekommt keine Nachricht; was sich innerhalb des Fensters aufhebt (hinzugefügt und wieder gelöscht), wird nicht gemeldet.
+Die VAPID-Schlüssel und Anmeldungen liegen in `data/push.json`.

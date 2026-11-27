@@ -40,6 +40,8 @@
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; }
   h1 { font-size: 1.4rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .9rem; white-space: nowrap; }
+  .push-hint { text-align: center; color: var(--muted); font-size: .82rem; margin: 10px 0 0; }
+  footer button.on { color: var(--accent); border-color: var(--accent); }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
   .dot.on { background: var(--accent-2); }
   .dot.off { background: var(--danger); }
@@ -158,7 +160,9 @@
 <footer>
   <button id="removeChecked">Erledigte löschen</button>
   <button id="reset">Häkchen zurücksetzen</button>
+  <button id="pushBtn" hidden>🔔 Benachrichtigungen an</button>
 </footer>
+<p class="push-hint" id="pushHint" hidden></p>
 
 <dialog id="importDlg">
   <div class="dlg-head">
@@ -209,7 +213,13 @@
     return fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
       .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Fehler'); return j; }); });
   }
-  function op(o) { return api('/api/op', o).catch(function (e) { alert('Konnte nicht speichern: ' + e.message); }); }
+  var device = '';
+  try { device = localStorage.getItem('einkauf-device') || ''; } catch (e) {}
+  if (!device) {
+    device = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+    try { localStorage.setItem('einkauf-device', device); } catch (e) {}
+  }
+  function op(o) { o.device = device; return api('/api/op', o).catch(function (e) { alert('Konnte nicht speichern: ' + e.message); }); }
 
   // ---------- Darstellung ----------
   function render() {
@@ -467,6 +477,54 @@
   });
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
+
+  // ---------- Push-Benachrichtigungen ----------
+  var pushBtn = $('#pushBtn'), pushHint = $('#pushHint');
+  function keyBytes(b64) {
+    var s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)), out = new Uint8Array(s.length);
+    for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
+    return out;
+  }
+  function showPush(on) {
+    pushBtn.hidden = false;
+    pushBtn.classList.toggle('on', on);
+    pushBtn.textContent = on ? '🔔 Benachrichtigungen aus' : '🔕 Benachrichtigungen an';
+    pushBtn.dataset.on = on ? '1' : '';
+  }
+  function sendSub(sub) {
+    return api('/api/push/subscribe', { subscription: sub.toJSON(), device: device });
+  }
+  if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) {
+    navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
+      showPush(!!sub && Notification.permission === 'granted');
+      if (sub) sendSub(sub).catch(function () {});  // Server auf Stand halten
+    });
+    pushBtn.addEventListener('click', function () {
+      pushBtn.disabled = true;
+      navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (sub) {
+          if (pushBtn.dataset.on) {
+            if (!sub) return false;
+            return api('/api/push/unsubscribe', { endpoint: sub.endpoint }).catch(function () {})
+              .then(function () { return sub.unsubscribe(); }).then(function () { return false; });
+          }
+          return Notification.requestPermission().then(function (perm) {
+            if (perm !== 'granted') throw new Error('Benachrichtigungen sind für diese Seite blockiert – in den Browser- bzw. App-Einstellungen erlauben.');
+            return sub || fetch('/api/push/key').then(function (r) { return r.json(); }).then(function (k) {
+              return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) });
+            });
+          }).then(function (s) { return sendSub(s).then(function () { return true; }); });
+        });
+      }).then(function (on) {
+        showPush(on); pushHint.hidden = !on;
+        pushHint.textContent = on ? 'Du bekommst eine Nachricht, wenn andere etwas hinzufügen, abhaken oder entfernen – gesammelt, sobald 30 Sekunden nichts mehr passiert.' : '';
+      }).catch(function (e) { pushHint.hidden = false; pushHint.textContent = e.message; })
+        .then(function () { pushBtn.disabled = false; });
+    });
+  } else if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) {
+    pushHint.hidden = false;
+    pushHint.textContent = 'Für Benachrichtigungen die Seite zum Home-Bildschirm hinzufügen und von dort öffnen.';
+  }
 })();
 </script>
 </body>
