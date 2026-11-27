@@ -9,6 +9,8 @@ services:
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
       MEALIE_URL: ${MEALIE_URL:-http://mealie.local:9925}
+      # leer = Mealie ohne Anmeldung; setzen in .env oder in Portainer (Container → Duplicate/Edit → Env)
+      MEALIE_TOKEN: ${MEALIE_TOKEN:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-https://shop.example.com}
       WHISPER_URL: http://einkauf-whisper:9000
       WHISPER_GPU_URL: http://einkauf-whisper-gpu:9000
