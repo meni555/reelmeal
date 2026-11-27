@@ -1,5 +1,5 @@
 // Netzwerk zuerst, Cache als Rückfall: online immer aktuell, offline die zuletzt geladene Liste.
-const CACHE = 'einkauf-v4';
+const CACHE = 'einkauf-v5';
 const SHELL = ['/', '/app.js', '/app.css', '/shared/groups.js', '/shared/qty.js', '/shared/ops.js', '/shared/speech.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon.svg', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {

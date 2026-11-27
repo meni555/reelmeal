@@ -23,6 +23,7 @@ const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen3.5:4b';
 // KI-Anbieter: Ollama hat Vorrang, sonst Claude (falls API-Key gesetzt)
 const anthropic = !OLLAMA_URL && process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 const MEALIE_URL = (process.env.MEALIE_URL || '').replace(/\/+$/, '');
+const WHISPER_URL = (process.env.WHISPER_URL || '').replace(/\/+$/, '');
 const MEALIE_TOKEN = process.env.MEALIE_TOKEN || '';
 const RECIPES_FILE = path.join(DATA_DIR, 'recipes.json');
 const PUSH_FILE = path.join(DATA_DIR, 'push.json');
@@ -304,6 +305,31 @@ Füllwörter, Begrüßungen und Kommentare ignorieren. Korrekturen beachten ("dr
 Offensichtliche Erkennungsfehler sinnvoll korrigieren. Nichts erfinden, was nicht genannt wurde.
 tab: "haushalt" für Drogerie, Putzmittel, Haushaltswaren und Pfand, sonst "lebensmittel".`;
 
+// Aufnahme → Text mit lokalem Whisper (whisper-asr-webservice); das Audio verlässt den Server nicht
+const WHISPER_JUNK = /^(untertitel|vielen dank fürs? zu(schauen|hören)|copyright|swr|zdf|ard\b|musik)/i; // typische Halluzinationen bei Stille
+async function transcribe(audio, type) {
+  if (!WHISPER_URL) throw Object.assign(new Error('Keine Spracherkennung eingerichtet (WHISPER_URL).'), { status: 503 });
+  if (audio.length < 1000) throw Object.assign(new Error('Aufnahme ist leer.'), { status: 400 });
+  const ext = /mp4|m4a|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : /wav/.test(type) ? 'wav' : 'webm';
+  const form = new FormData();
+  form.append('audio_file', new Blob([audio], { type: type || 'audio/webm' }), 'aufnahme.' + ext);
+  // Häufig gekaufte Artikel als Vokabel-Hinweis – verbessert die Erkennung von Produktnamen deutlich
+  const words = Object.values(state.history).sort((a, b) => (b.count || 0) - (a.count || 0)).slice(0, 60).map(h => h.name);
+  const prompt = encodeURIComponent(['Einkaufsliste', ...words].join(', ').slice(0, 600));
+  let res;
+  try {
+    res = await fetch(`${WHISPER_URL}/asr?task=transcribe&language=de&output=json&vad_filter=true&encode=true&initial_prompt=${prompt}`, {
+      method: 'POST', body: form, signal: AbortSignal.timeout(Number(process.env.WHISPER_TIMEOUT_MS || 120000))
+    });
+  } catch (e) {
+    throw new Error(e.name === 'TimeoutError' ? 'Die Spracherkennung hat zu lange gebraucht.' : 'Spracherkennung (Whisper) nicht erreichbar.');
+  }
+  if (!res.ok) throw new Error(`Spracherkennung fehlgeschlagen (${res.status}).`);
+  const body = await res.json().catch(() => ({}));
+  const parts = Array.isArray(body.segments) ? body.segments.map(x => String(x.text || '').trim()) : [String(body.text || '').trim()];
+  return clean(parts.filter(t => t && !WHISPER_JUNK.test(t)).join(' '), 2000);
+}
+
 async function voiceItems(text) {
   text = clean(text, 2000);
   if (!text) return { byAI: false, items: [] };
@@ -573,10 +599,14 @@ async function suggestPlan(dates) {
 }
 
 // ---------- HTTP ----------
-async function readBody(req, limit) {
+async function readRaw(req, limit) {
   const chunks = []; let size = 0;
   for await (const c of req) { size += c.length; if (size > limit) throw Object.assign(new Error('Anfrage zu groß.'), { status: 413 }); chunks.push(c); }
-  try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { throw Object.assign(new Error('Ungültiges JSON.'), { status: 400 }); }
+  return Buffer.concat(chunks);
+}
+async function readBody(req, limit) {
+  const buf = await readRaw(req, limit);
+  try { return JSON.parse(buf.toString('utf8') || '{}'); } catch { throw Object.assign(new Error('Ungültiges JSON.'), { status: 400 }); }
 }
 
 function json(res, status, obj) {
@@ -612,7 +642,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': type, 'cache-control': cache });
       return res.end(await fs.readFile(path.join(__dirname, 'public', url.pathname.slice(1))));
     }
-    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!AI, mealie: !!MEALIE_URL });
+    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!AI, mealie: !!MEALIE_URL, stt: !!WHISPER_URL });
     if (req.method === 'POST' && url.pathname === '/api/plan/ingredients') {
       const { dates } = await readBody(req, 10_000);
       return json(res, 200, await planIngredients(Array.isArray(dates) ? dates.slice(0, 31) : []));
@@ -676,6 +706,10 @@ const server = http.createServer(async (req, res) => {
       await storeRecipe(await readBody(req, 200_000));
       return json(res, 200, { ok: true });
     }
+    if (req.method === 'POST' && url.pathname === '/api/transcribe') {
+      const audio = await readRaw(req, 15_000_000);
+      return json(res, 200, { text: await transcribe(audio, String(req.headers['content-type'] || '')) });
+    }
     if (req.method === 'POST' && url.pathname === '/api/voice') {
       const body = await readBody(req, 20_000);
       return json(res, 200, await voiceItems(body.text));
@@ -697,4 +731,4 @@ const server = http.createServer(async (req, res) => {
 await loadState();
 await loadRecipes();
 await loadPush();
-server.listen(PORT, () => console.log(`Einkaufsliste läuft auf Port ${PORT} (KI-Import: ${AI || 'aus'}, Mealie: ${MEALIE_URL || 'aus'})`));
+server.listen(PORT, () => console.log(`Einkaufsliste läuft auf Port ${PORT} (KI-Import: ${AI || 'aus'}, Mealie: ${MEALIE_URL || 'aus'}, Whisper: ${WHISPER_URL || 'aus'})`));

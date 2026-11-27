@@ -10,11 +10,26 @@ services:
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
       MEALIE_URL: ${MEALIE_URL:-http://mealie.local:9925}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-https://shop.example.com}
+      WHISPER_URL: http://einkauf-whisper:9000
     env_file:
       - path: .env
         required: false
     volumes:
       - ./data:/data
+    networks:
+      - ai
+
+  # Spracherkennung lokal (Whisper) – Audio verlässt den Server nicht
+  whisper:
+    image: onerahmet/openai-whisper-asr-webservice:v1.10.0
+    container_name: einkauf-whisper
+    restart: unless-stopped
+    environment:
+      ASR_ENGINE: faster_whisper
+      ASR_MODEL: ${WHISPER_MODEL:-small}
+      ASR_MODEL_PATH: /models
+    volumes:
+      - ./whisper-models:/models
     networks:
       - ai
 

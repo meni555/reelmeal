@@ -518,78 +518,93 @@ $('#impAdd').addEventListener('click', () => {
 });
 
 // ---------- Spracheingabe ----------
-// Erkennung im Browser (Web Speech API), Zerlegen in Artikel auf dem Server, dann Bestätigung durch den Nutzer.
+// Aufnahme im Browser → Whisper auf dem eigenen Server → Artikel erkennen → Bestätigung durch den Nutzer.
 const voiceDlg = $('#voiceDlg'), voiceText = $('#voiceText');
-const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const ANDROID = /Android/i.test(navigator.userAgent); // Chrome/Android doppelt Ergebnisse im Dauer-Modus → einzeln neu starten
-let rec = null, listening = false, recBase = '', voiceItems = [];
+const CAN_REC = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
+const MAX_REC = 60; // Sekunden
+let stt = store.get('stt', false), recorder = null, recStream = null, recChunks = [], recTimer = null, recStart = 0, recCancel = false, voiceItems = [];
 const vmsg = (t, err) => { const m = $('#voiceMsg'); m.innerHTML = t || ''; m.className = 'msg' + (err ? ' err' : ''); };
 const tabLabel = { lebensmittel: 'Lebensmittel', haushalt: 'Haushalt' };
 const groupOptions = Object.keys(GROUPS).map(t => `<optgroup label="${tabLabel[t]}">` + GROUPS[t].map(g => `<option value="${t}|${esc(g)}">${esc(g)}</option>`).join('') + '</optgroup>').join('');
+const recording = () => recorder && recorder.state === 'recording';
 
 function voiceStage(stage) { // input | busy | confirm
   $('#voiceSrc').classList.toggle('done', stage === 'confirm');
   $('#voiceGo').hidden = stage === 'confirm';
   $('#voiceAdd').hidden = $('#voiceBack').hidden = stage !== 'confirm';
-  $('#voiceGo').disabled = stage === 'busy' || !voiceText.value.trim();
+  $('#voiceGo').disabled = stage === 'busy' || (!voiceText.value.trim() && !recording());
   $('#micBtn').disabled = stage === 'busy';
   if (stage !== 'confirm') $('#voicePreview').innerHTML = '';
 }
-function setListening(on) {
-  listening = on;
+function micLabel() {
+  const on = recording();
   $('#micBtn').classList.toggle('rec', on);
-  $('#micLabel').textContent = on ? 'Ich höre zu … tippen zum Beenden' : voiceText.value.trim() ? 'Weiter sprechen' : 'Tippen und sprechen';
+  if (on) {
+    const sec = Math.floor((Date.now() - recStart) / 1000);
+    $('#micLabel').textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")} · Fertig? Tippen`;
+  } else $('#micLabel').textContent = voiceText.value.trim() ? 'Weiter sprechen' : 'Tippen und sprechen';
 }
-function startListening() {
+async function startRecording() {
   vmsg('');
-  recBase = voiceText.value.trim() ? voiceText.value.trim() + ', ' : '';
-  rec = new SR();
-  rec.lang = 'de-DE'; rec.interimResults = true; rec.continuous = !ANDROID; rec.maxAlternatives = 1;
-  rec.onresult = e => {
-    let fin = '', interim = '';
-    for (let i = 0; i < e.results.length; i++) {
-      const t = e.results[i][0].transcript;
-      if (e.results[i].isFinal) fin += t + ' '; else interim += t;
-    }
-    voiceText.value = (recBase + fin + interim).trim();
-    $('#voiceGo').disabled = !voiceText.value.trim();
-  };
-  rec.onerror = e => {
-    if (e.error === 'no-speech' || e.error === 'aborted') return;
-    setListening(false);
-    vmsg(e.error === 'not-allowed' || e.error === 'service-not-allowed'
+  try {
+    recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
+  } catch (e) {
+    return vmsg(e.name === 'NotAllowedError'
       ? 'Kein Zugriff aufs Mikrofon. Erlaube es in den Browser-/App-Einstellungen – oder tippe den Text ein.'
-      : e.error === 'network' ? 'Spracherkennung braucht eine Internetverbindung.' : `Spracherkennung fehlgeschlagen (${esc(e.error)}).`, true);
+      : 'Mikrofon konnte nicht geöffnet werden.', true);
+  }
+  if (!voiceDlg.open) return releaseMic();
+  const type = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported?.(t));
+  recorder = new MediaRecorder(recStream, type ? { mimeType: type, audioBitsPerSecond: 32000 } : undefined);
+  recChunks = []; recCancel = false;
+  recorder.ondataavailable = e => { if (e.data.size) recChunks.push(e.data); };
+  recorder.onstop = () => {
+    releaseMic(); clearInterval(recTimer); micLabel();
+    if (recCancel) return;
+    sendAudio(new Blob(recChunks, { type: recorder.mimeType || type || 'audio/webm' }));
   };
-  rec.onend = () => {
-    if (!listening) return;
-    // Pause oder Android-Einzelmodus: weiter zuhören, bis der Nutzer beendet
-    recBase = voiceText.value.trim() ? voiceText.value.trim() + ', ' : '';
-    try { rec.start(); } catch { setListening(false); }
-  };
-  try { rec.start(); setListening(true); vibrate(); }
-  catch { vmsg('Spracherkennung konnte nicht gestartet werden.', true); }
+  recorder.start(1000);
+  recStart = Date.now(); vibrate();
+  recTimer = setInterval(() => { micLabel(); if (Date.now() - recStart > MAX_REC * 1000) stopRecording(); }, 500);
+  micLabel(); $('#voiceGo').disabled = false;
 }
-function stopListening(thenRecognize) {
-  if (!rec) return;
-  setListening(false);
-  try { rec.stop(); } catch {}
-  if (thenRecognize && voiceText.value.trim()) setTimeout(recognizeVoice, 350); // letztes Ergebnis abwarten
+function releaseMic() { recStream?.getTracks().forEach(t => t.stop()); recStream = null; }
+function stopRecording(cancel) {
+  recCancel = !!cancel;
+  if (recording()) recorder.stop(); else releaseMic();
+}
+async function sendAudio(blob) {
+  if (!voiceDlg.open) return;
+  if (Date.now() - recStart < 600 || blob.size < 1000) return vmsg('Aufnahme zu kurz – nochmal versuchen.', true);
+  voiceStage('busy');
+  vmsg('<span class="spinner"></span>Wird verschriftet …');
+  try {
+    const r = await fetch('/api/transcribe', { method: 'POST', headers: { 'content-type': blob.type || 'audio/webm' }, body: blob });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || 'Spracherkennung fehlgeschlagen.');
+    if (!j.text) { voiceStage('input'); micLabel(); return vmsg('Nichts verstanden – nochmal sprechen oder tippen.', true); }
+    voiceText.value = [voiceText.value.trim(), j.text].filter(Boolean).join(', ');
+    recognizeVoice();
+  } catch (e) {
+    voiceStage('input'); micLabel();
+    vmsg(navigator.onLine ? esc(e.message) : 'Offline – zum Verschriften wird eine Verbindung gebraucht.', true);
+  }
 }
 $('#openVoice').addEventListener('click', () => {
-  voiceText.value = ''; voiceItems = []; vmsg(''); voiceStage('input'); setListening(false);
-  $('#micBtn').hidden = !SR;
-  $('#micHint').textContent = SR
-    ? 'z. B. „zwei Liter Milch, 500 Gramm Hack und Spülmittel“'
-    : 'Dein Browser hat keine eingebaute Spracherkennung. Tippe ins Feld und nutze das 🎤 deiner Handy-Tastatur.';
+  voiceText.value = ''; voiceItems = []; vmsg(''); voiceStage('input');
+  const mic = stt && CAN_REC;
+  $('#micBtn').hidden = !mic; micLabel();
+  $('#micHint').textContent = mic
+    ? 'z. B. „zwei Liter Milch, 500 Gramm Hack und Spülmittel“ – wird auf deinem Server verschriftet'
+    : stt ? 'Dieser Browser kann nicht aufnehmen – tippe die Artikel ein.' : 'Keine Spracherkennung eingerichtet – tippe die Artikel ein.';
   voiceDlg.showModal();
-  if (SR) startListening(); else voiceText.focus();
+  if (mic) startRecording(); else voiceText.focus();
 });
-voiceDlg.addEventListener('close', () => { if (listening) stopListening(false); });
-$('#micBtn').addEventListener('click', () => (listening ? stopListening(true) : startListening()));
+voiceDlg.addEventListener('close', () => stopRecording(true));
+$('#micBtn').addEventListener('click', () => (recording() ? stopRecording() : startRecording()));
 voiceText.addEventListener('input', () => { $('#voiceGo').disabled = !voiceText.value.trim(); });
-$('#voiceGo').addEventListener('click', () => { if (listening) stopListening(true); else recognizeVoice(); });
-$('#voiceBack').addEventListener('click', () => { voiceStage('input'); vmsg(''); setListening(false); });
+$('#voiceGo').addEventListener('click', () => { if (recording()) stopRecording(); else recognizeVoice(); });
+$('#voiceBack').addEventListener('click', () => { voiceStage('input'); vmsg(''); micLabel(); });
 
 async function recognizeVoice() {
   const text = voiceText.value.trim();
@@ -903,7 +918,7 @@ if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in
 // ---------- Start ----------
 if (store.get('shopping', false)) setShopping(true);
 recompute();
-fetch('/api/state').then(r => r.json()).then(s => { ai = s.ai; setServer(s); }).catch(() => {});
+fetch('/api/state').then(r => r.json()).then(s => { ai = s.ai; stt = !!s.stt; store.set('stt', stt); setServer(s); }).catch(() => {});
 connect();
 flush();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

@@ -61,13 +61,16 @@ Die VAPID-Schlüssel und Anmeldungen liegen in `data/push.json`.
 
 ## Spracheingabe
 
-🎤 neben dem Eingabefeld: sprechen („zwei Liter Milch, 500 Gramm Hack und Spülmittel“), nochmal tippen zum Beenden.
-Die Mitschrift macht die Spracherkennung des Browsers (Chrome/Android schickt sie dafür an Google; Firefox hat keine –
-dort einfach tippen oder das Mikrofon der Handy-Tastatur nutzen). Der Server zerlegt den Text in Artikel
-(Mengen, Zahlwörter, Korrekturen wie „drei, nein vier Zwiebeln“, Lebensmittel/Haushalt, Abteilung) – mit Regeln,
-oder per Claude, wenn `ANTHROPIC_API_KEY` gesetzt ist (`VOICE_AI=off` schaltet das ab; kleine Ollama-Modelle waren
-im Test langsamer und ungenauer als die Regeln). Nichts landet ungefragt auf der Liste: Erst nach Prüfen, Korrigieren
-und Abwählen in der Vorschau wird übernommen.
+🎤 neben dem Eingabefeld: sprechen („zwei Liter Milch, 500 Gramm Hack und Spülmittel“), nochmal tippen zum Beenden (max. 60 s).
+Die Aufnahme geht an den eigenen Server und wird dort vom Container `einkauf-whisper`
+([whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice), faster-whisper, CPU) verschriftet –
+nichts geht an Google o. ä. Modell über `WHISPER_MODEL` in `.env` (Standard `small`; `base` schneller, `medium` genauer
+und ca. 3× langsamer). Die häufigsten Artikel aus dem Verlauf werden Whisper als Vokabel-Hinweis mitgegeben.
+
+Danach zerlegt der Server den Text in Artikel (Mengen, Zahlwörter, Korrekturen wie „drei, nein vier Zwiebeln“,
+Lebensmittel/Haushalt, Abteilung) – mit Regeln, oder per Claude, wenn `ANTHROPIC_API_KEY` gesetzt ist (`VOICE_AI=off`
+schaltet das ab). Nichts landet ungefragt auf der Liste: erst nach Prüfen, Korrigieren und Abwählen in der Vorschau.
+Ohne `WHISPER_URL` gibt es nur das Textfeld.
 
 ## Essensplan
 
