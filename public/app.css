@@ -88,7 +88,7 @@ body.shopping label.item { min-height: 58px; font-size: 1.05rem; }
 
 /* Hinzufügen + Vorschläge */
 form.add { display: flex; flex-wrap: wrap; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin-bottom: 8px; }
-input[type=text], input[type=url], select {
+input[type=text], input[type=url], input[type=password], select {
   font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
   padding: 10px; min-height: 44px; min-width: 0; width: 100%; max-width: 100%;
 }
@@ -148,6 +148,8 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .dlg-actions { display: flex; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
 .form { display: flex; flex-direction: column; gap: 12px; }
 .form > * { flex-shrink: 0; }
+.form .form[hidden] { display: none; }
+.form .linkbtn { align-self: flex-start; margin-top: -8px; }
 .form label { display: flex; flex-direction: column; gap: 5px; font-size: .85rem; color: var(--muted); }
 .form label > input, .form label > select { color: var(--text); }
 .form h4 { margin: 10px 0 -2px; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
@@ -156,6 +158,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .line { display: flex; gap: 8px; }
 .line > input, .line > select { flex: 1 1 0; width: 0; }
 .line > .btn { flex: 0 0 auto; }
+.line.two > .btn { flex: 1 1 0; }
 .stepper-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .stepper { display: flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
 .stepper b { min-width: 2ch; text-align: center; }

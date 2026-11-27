@@ -23,7 +23,18 @@ Die Abteilungen werden per Stichwortliste zugeordnet (`GROUP_WORDS` in `server.j
 
 - **Link:** Seiten mit Rezept-Daten (Chefkoch, Lecker, …) funktionieren auch ganz ohne KI.
 - **Screenshot und sonstige Seiten:** brauchen die KI. Der erste Import nach einer Pause dauert länger, weil Ollama das Modell erst lädt.
-- Alternativ Claude: `OLLAMA_URL=` leer setzen und `ANTHROPIC_API_KEY` eintragen.
+
+### KI-Anbieter
+
+In der App unter ⚙️ → **KI-Anbindung**: Automatisch, Lokal (Ollama), Claude, OpenAI, DeepSeek oder Aus – mit API-Key
+und optional eigenem Modell (Standard: `claude-opus-5-5`, `gpt-5-mini`, `deepseek-chat`). „Testen“ prüft die Eingabe,
+bevor sie gespeichert wird. Die Keys liegen nur in `data/ai.json` (Rechte 600) und werden der App nie zurückgegeben –
+dort erscheinen nur die letzten 4 Zeichen. Wer die App erreicht, kann den Anbieter wechseln, aber keinen Key auslesen.
+
+Vorgaben per `.env` sind weiterhin möglich: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` sowie
+`CLAUDE_MODEL`, `OPENAI_MODEL`, `DEEPSEEK_MODEL`. „Automatisch“ nimmt Ollama, falls eingerichtet, sonst den ersten
+Anbieter mit Key. DeepSeek liest keine Bilder (kein Screenshot-Import) und hält sich nicht garantiert ans JSON-Schema.
+Mit einem Cloud-Anbieter zerlegt auch die Spracheingabe den Text per KI.
 
 ## Image bauen
 
@@ -62,13 +73,22 @@ Die VAPID-Schlüssel und Anmeldungen liegen in `data/push.json`.
 ## Spracheingabe
 
 🎤 neben dem Eingabefeld: sprechen („zwei Liter Milch, 500 Gramm Hack und Spülmittel“), nochmal tippen zum Beenden (max. 60 s).
-Die Aufnahme geht an den eigenen Server und wird dort vom Container `einkauf-whisper`
-([whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice), faster-whisper, CPU) verschriftet –
-nichts geht an Google o. ä. Modell über `WHISPER_MODEL` in `.env` (Standard `small`; `base` schneller, `medium` genauer
-und ca. 3× langsamer). Die häufigsten Artikel aus dem Verlauf werden Whisper als Vokabel-Hinweis mitgegeben.
+Die Aufnahme geht an den eigenen Server und wird dort mit
+[whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice) (faster-whisper) verschriftet –
+nichts geht an Google o. ä.:
+
+- **GPU** (`einkauf-whisper-gpu`, `large-v3-turbo`, int8, ~1,2 GB VRAM, ~1,5 s): wird genommen, wenn die GPU frei ist.
+  Das Modell wird nach 5 min ohne Nutzung aus dem VRAM entladen.
+- **CPU** (`einkauf-whisper`, `small`, ~6 s): wenn die GPU ausgelastet ist (≥ `GPU_BUSY_UTIL`, Standard 40 %), zu wenig
+  VRAM frei hat (< `GPU_MIN_FREE_MB`, Standard 1500) oder einen Fehler liefert.
+- Den Check macht der App-Container mit `nvidia-smi` (nur NVIDIA-Fähigkeit `utility`, keine Rechenleistung) – deshalb
+  basiert das Image auf `node:22-slim` statt Alpine. Das Log zeigt jede Entscheidung (`docker logs einkauf | grep Whisper`),
+  die App zeigt sie unter der Mitschrift.
+- Modelle über `WHISPER_GPU_MODEL` / `WHISPER_MODEL` in `.env`. Die häufigsten Artikel aus dem Verlauf werden als
+  Vokabel-Hinweis mitgegeben.
 
 Danach zerlegt der Server den Text in Artikel (Mengen, Zahlwörter, Korrekturen wie „drei, nein vier Zwiebeln“,
-Lebensmittel/Haushalt, Abteilung) – mit Regeln, oder per Claude, wenn `ANTHROPIC_API_KEY` gesetzt ist (`VOICE_AI=off`
+Lebensmittel/Haushalt, Abteilung) – mit Regeln, oder per KI, wenn ein Cloud-Anbieter gewählt ist (`VOICE_AI=off`
 schaltet das ab). Nichts landet ungefragt auf der Liste: erst nach Prüfen, Korrigieren und Abwählen in der Vorschau.
 Ohne `WHISPER_URL` gibt es nur das Textfeld.
 

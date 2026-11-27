@@ -206,6 +206,28 @@
       <div class="stepper"><button type="button" class="icon" data-sstep="-1" aria-label="weniger">−</button><b id="defServings">2</b><button type="button" class="icon" data-sstep="1" aria-label="mehr">+</button></div>
     </div>
 
+    <h4>KI-Anbindung</h4>
+    <p class="hint">Für Rezept-Import, Screenshots, Wochenvorschlag und Spracheingabe.</p>
+    <label>Anbieter<select id="aiProv">
+      <option value="auto">Automatisch</option>
+      <option value="ollama">Lokal (Ollama)</option>
+      <option value="claude">Claude (Anthropic)</option>
+      <option value="openai">OpenAI</option>
+      <option value="deepseek">DeepSeek</option>
+      <option value="off">Aus</option>
+    </select></label>
+    <div class="form" id="aiCloud" hidden>
+      <label>API-Key<input type="password" id="aiKey" autocomplete="off" spellcheck="false" maxlength="300"></label>
+      <button class="linkbtn" id="aiKeyDel" type="button" hidden>Gespeicherten Key löschen</button>
+      <label>Modell (leer = Standard)<input type="text" id="aiModel" autocomplete="off" spellcheck="false" maxlength="100"></label>
+    </div>
+    <p class="hint" id="aiHint"></p>
+    <p class="msg" id="aiMsg"></p>
+    <div class="line two">
+      <button class="btn" id="aiTest" type="button">Testen</button>
+      <button class="btn primary" id="aiSave" type="button">KI speichern</button>
+    </div>
+
     <h4>Märkte</h4>
     <div class="line"><select id="mkSel" aria-label="Markt wählen"></select><button class="btn" id="mkAdd" type="button">＋ Neu</button></div>
     <label>Name<input type="text" id="mkName" maxlength="30"></label>

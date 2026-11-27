@@ -5,6 +5,7 @@ import path from 'node:path';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import webpush from 'web-push';
@@ -17,19 +18,50 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'list.json');
-const MODEL = process.env.CLAUDE_MODEL || 'claude-opus-5-5';
 const OLLAMA_URL = (process.env.OLLAMA_URL || '').replace(/\/+$/, '');
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen3.5:4b';
-// KI-Anbieter: Ollama hat Vorrang, sonst Claude (falls API-Key gesetzt)
-const anthropic = !OLLAMA_URL && process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 const MEALIE_URL = (process.env.MEALIE_URL || '').replace(/\/+$/, '');
-const WHISPER_URL = (process.env.WHISPER_URL || '').replace(/\/+$/, '');
+const WHISPER_URL = (process.env.WHISPER_URL || '').replace(/\/+$/, '');          // CPU
+const WHISPER_GPU_URL = (process.env.WHISPER_GPU_URL || '').replace(/\/+$/, '');  // GPU (optional)
 const MEALIE_TOKEN = process.env.MEALIE_TOKEN || '';
 const RECIPES_FILE = path.join(DATA_DIR, 'recipes.json');
 const PUSH_FILE = path.join(DATA_DIR, 'push.json');
 const PUSH_DELAY = Number(process.env.PUSH_DELAY_SECONDS || 30) * 1000;
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:einkauf@example.com';
-const AI = OLLAMA_URL ? `Ollama (${OLLAMA_MODEL})` : anthropic ? `Claude (${MODEL})` : null;
+
+// ---------- KI-Anbieter ----------
+// Wahl und API-Keys in data/ai.json (in der App unter ⚙️ änderbar); Umgebungsvariablen sind die Vorgabe.
+// Keys verlassen den Server nie – die App sieht nur, ob einer gesetzt ist, und die letzten 4 Zeichen.
+const PROVIDERS = {
+  ollama: { label: 'Ollama', model: OLLAMA_MODEL },
+  claude: { label: 'Claude', model: process.env.CLAUDE_MODEL || 'claude-opus-5-5', envKey: 'ANTHROPIC_API_KEY' },
+  openai: { label: 'OpenAI', model: process.env.OPENAI_MODEL || 'gpt-5-mini', envKey: 'OPENAI_API_KEY', url: 'https://api.openai.com/v1' },
+  deepseek: { label: 'DeepSeek', model: process.env.DEEPSEEK_MODEL || 'deepseek-chat', envKey: 'DEEPSEEK_API_KEY', url: 'https://api.deepseek.com' }
+};
+const CLOUD = ['claude', 'openai', 'deepseek'];
+const AI_FILE = path.join(DATA_DIR, 'ai.json');
+let aiCfg = { provider: 'auto', keys: {}, models: {} };
+async function loadAI() {
+  try { const c = JSON.parse(await fs.readFile(AI_FILE, 'utf8')); aiCfg = { provider: c.provider || 'auto', keys: c.keys || {}, models: c.models || {} }; } catch {}
+}
+async function saveAI() {
+  const tmp = AI_FILE + '.tmp';
+  await fs.writeFile(tmp, JSON.stringify(aiCfg, null, 2), { mode: 0o600 });
+  await fs.rename(tmp, AI_FILE);
+}
+const envKeyOf = p => (PROVIDERS[p].envKey && process.env[PROVIDERS[p].envKey]) || '';
+const keyOf = p => aiCfg.keys[p] || envKeyOf(p);
+const modelOf = p => aiCfg.models[p] || PROVIDERS[p].model;
+const usable = p => (p === 'ollama' ? !!OLLAMA_URL : !!keyOf(p));
+// aktiver Anbieter als { provider, key, model } oder null
+function aiConfig() {
+  let p = aiCfg.provider;
+  if (p === 'auto') p = ['ollama', ...CLOUD].find(usable);
+  if (!p || !PROVIDERS[p] || !usable(p)) return null;
+  return { provider: p, key: keyOf(p), model: modelOf(p) };
+}
+const aiLabel = (c = aiConfig()) => (c ? `${PROVIDERS[c.provider].label} (${c.model})` : null);
+const cloudAI = () => CLOUD.includes(aiConfig()?.provider); // starke Modelle: ihren Abteilungen/Vorrat-Angaben trauen
 
 // ---------- Speicher ----------
 let state = normalize({});
@@ -114,8 +146,11 @@ Ordne jede Zutat der passenden Supermarkt-Abteilung zu.
 Wenn auf dem Bild oder im Text kein Rezept zu erkennen ist, gib eine leere items-Liste zurück.`;
 
 // content: Liste aus {type:'text', text} und {type:'image', source:{data}}
-async function askAI(content, schema = ITEM_SCHEMA, system = SYSTEM) {
-  return OLLAMA_URL ? askOllama(content, schema, system) : askClaude(content, schema, system);
+async function askAI(content, schema = ITEM_SCHEMA, system = SYSTEM, cfg = aiConfig()) {
+  if (!cfg) throw new Error('Keine KI-Anbindung eingerichtet (⚙️ → KI-Anbindung).');
+  if (cfg.provider === 'ollama') return askOllama(content, schema, system);
+  if (cfg.provider === 'claude') return askClaude(content, schema, system, cfg);
+  return askOpenAICompatible(content, schema, system, cfg);
 }
 
 async function askOllama(content, schema, system) {
@@ -147,9 +182,11 @@ async function askOllama(content, schema, system) {
   try { return JSON.parse(body.message?.content || ''); } catch { throw new Error('Die KI hat keine gültige Antwort geliefert.'); }
 }
 
-async function askClaude(content, schema, system) {
-  const msg = await anthropic.beta.messages.create({
-    model: MODEL,
+let claudeClient = null, claudeKey = '';
+async function askClaude(content, schema, system, cfg) {
+  if (cfg.key !== claudeKey) { claudeClient = new Anthropic({ apiKey: cfg.key }); claudeKey = cfg.key; }
+  const msg = await claudeClient.beta.messages.create({
+    model: cfg.model,
     max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
@@ -161,6 +198,50 @@ async function askClaude(content, schema, system) {
   if (msg.stop_reason === 'max_tokens') throw new Error('Antwort der KI war zu lang.');
   const text = msg.content.filter(b => b.type === 'text').map(b => b.text).join('');
   return JSON.parse(text);
+}
+
+// OpenAI und DeepSeek (gleiche Chat-Completions-Schnittstelle)
+async function askOpenAICompatible(content, schema, system, cfg) {
+  const info = PROVIDERS[cfg.provider], deepseek = cfg.provider === 'deepseek';
+  const images = content.filter(c => c.type === 'image');
+  if (deepseek && images.length) throw Object.assign(new Error('DeepSeek kann keine Bilder lesen – für Screenshots Claude, OpenAI oder Ollama wählen.'), { status: 400 });
+  const user = content.map(c => c.type === 'image'
+    ? { type: 'image_url', image_url: { url: `data:${c.source.media_type};base64,${c.source.data}` } }
+    : { type: 'text', text: c.text });
+  const body = {
+    model: cfg.model,
+    messages: [
+      // DeepSeek kennt nur freies JSON – das Schema steht deshalb im Prompt
+      { role: 'system', content: deepseek ? `${system}\n\nAntworte ausschließlich mit einem JSON-Objekt nach diesem JSON-Schema:\n${JSON.stringify(schema)}` : system },
+      { role: 'user', content: deepseek ? user.map(u => u.text).join('\n\n') : user }
+    ],
+    response_format: deepseek ? { type: 'json_object' } : { type: 'json_schema', json_schema: { name: 'antwort', strict: true, schema } },
+    ...(deepseek ? { max_tokens: 8000 } : { max_completion_tokens: 16000 }),
+    ...(/^(gpt-5|o\d)/.test(cfg.model) ? { reasoning_effort: 'low' } : {})
+  };
+  let res;
+  try {
+    res = await fetch(`${info.url}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${cfg.key}` },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(Number(process.env.AI_TIMEOUT_MS || 180000))
+    });
+  } catch (e) {
+    throw new Error(e.name === 'TimeoutError' ? 'Die KI hat zu lange gebraucht.' : `${info.label} nicht erreichbar.`);
+  }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const detail = String(out.error?.message || '').slice(0, 200);
+    throw new Error(res.status === 401 ? `${info.label}: API-Key ungültig.`
+      : res.status === 402 ? `${info.label}: Guthaben aufgebraucht.`
+      : res.status === 429 ? `${info.label} ist ausgelastet oder das Limit ist erreicht${detail ? ` (${detail})` : ''}.`
+      : `${info.label}-Fehler ${res.status}${detail ? `: ${detail}` : ''}`);
+  }
+  const choice = out.choices?.[0];
+  if (choice?.message?.refusal) throw new Error('Die KI hat die Anfrage abgelehnt.');
+  if (choice?.finish_reason === 'length') throw new Error('Antwort der KI war zu lang.');
+  try { return JSON.parse(choice?.message?.content || ''); } catch { throw new Error('Die KI hat keine gültige Antwort geliefert.'); }
 }
 
 function isPrivateIp(ip) {
@@ -260,22 +341,22 @@ async function importFromUrl(url) {
   const html = await fetchPage(url);
   const ld = findRecipeJsonLd(html);
   // Strukturierte Rezeptdaten direkt auswerten; nur Claude ist dabei besser als die Regeln
-  if (ld && !anthropic) return tidy({ title: ld.title, servings: ld.servings, items: ld.ingredients.map(splitIngredient) }, false);
-  if (!AI) throw new Error('Kein Rezept auf der Seite gefunden (für andere Seiten wird eine KI-Anbindung benötigt).');
+  if (ld && !cloudAI()) return tidy({ title: ld.title, servings: ld.servings, items: ld.ingredients.map(splitIngredient) }, false);
+  if (!aiConfig()) throw new Error('Kein Rezept auf der Seite gefunden (für andere Seiten wird eine KI-Anbindung benötigt).');
   const source = ld
     ? `Rezept "${ld.title}" – Zutaten:\n${ld.ingredients.join('\n')}`
-    : `Text einer Rezeptseite (${url}):\n\n${htmlToText(html).slice(0, OLLAMA_URL ? 15000 : 60000)}`;
-  return { ...tidy(await askAI([{ type: 'text', text: source }]), !OLLAMA_URL), servings: ld?.servings || null };
+    : `Text einer Rezeptseite (${url}):\n\n${htmlToText(html).slice(0, cloudAI() ? 60000 : 15000)}`;
+  return { ...tidy(await askAI([{ type: 'text', text: source }]), cloudAI()), servings: ld?.servings || null };
 }
 
 async function importFromImage(dataUrl) {
-  if (!AI) throw new Error('Für den Screenshot-Import wird eine KI-Anbindung benötigt (OLLAMA_URL oder ANTHROPIC_API_KEY).');
+  if (!aiConfig()) throw new Error('Für den Screenshot-Import wird eine KI-Anbindung benötigt (⚙️ → KI-Anbindung).');
   const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/s.exec(dataUrl || '');
   if (!m) throw new Error('Bild konnte nicht gelesen werden (PNG, JPEG, WebP oder GIF).');
   return tidy(await askAI([
     { type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } },
     { type: 'text', text: 'Lies das Rezept auf diesem Screenshot und erstelle daraus die Einkaufsliste.' }
-  ]), !OLLAMA_URL);
+  ]), cloudAI());
 }
 
 // ---------- Spracheingabe ----------
@@ -307,9 +388,34 @@ tab: "haushalt" für Drogerie, Putzmittel, Haushaltswaren und Pfand, sonst "lebe
 
 // Aufnahme → Text mit lokalem Whisper (whisper-asr-webservice); das Audio verlässt den Server nicht
 const WHISPER_JUNK = /^(untertitel|vielen dank fürs? zu(schauen|hören)|copyright|swr|zdf|ard\b|musik)/i; // typische Halluzinationen bei Stille
-async function transcribe(audio, type) {
-  if (!WHISPER_URL) throw Object.assign(new Error('Keine Spracherkennung eingerichtet (WHISPER_URL).'), { status: 503 });
-  if (audio.length < 1000) throw Object.assign(new Error('Aufnahme ist leer.'), { status: 400 });
+// GPU frei? nvidia-smi (von der NVIDIA-Runtime in den Container eingebunden). null = unbekannt
+const GPU_BUSY_UTIL = Number(process.env.GPU_BUSY_UTIL || 40);       // % Auslastung, ab der die GPU als belegt gilt
+const GPU_MIN_FREE_MB = Number(process.env.GPU_MIN_FREE_MB || 1500); // so viel VRAM braucht Whisper zum Laden
+const GPU_IDLE_S = Number(process.env.WHISPER_GPU_IDLE_TIMEOUT || 300); // so lange bleibt das Modell im VRAM
+let lastGpuUse = 0, lastGpuEnd = 0;
+function smi() {
+  return new Promise(resolve => execFile('nvidia-smi', ['--query-gpu=utilization.gpu,memory.free,memory.total', '--format=csv,noheader,nounits'],
+    { timeout: 3000 }, (err, out) => {
+      const [util, free, total] = String(out || '').split('\n')[0].split(',').map(Number);
+      resolve(err || !Number.isFinite(util) || !Number.isFinite(free) ? null : { util, free, total });
+    }));
+}
+async function gpuBusy() {
+  // nvidia-smi mittelt die Auslastung über ~1 s – direkt nach eigener Nutzung würde Whisper sich selbst als Last sehen
+  const since = Date.now() - lastGpuEnd;
+  if (since < 3000) await new Promise(r => setTimeout(r, 3000 - since));
+  const a = await smi();
+  if (!a) return { busy: false, why: 'GPU-Status unbekannt' };
+  await new Promise(r => setTimeout(r, 250)); // zweite Messung – Auslastung schwankt stark
+  const b = (await smi()) || a;
+  const util = Math.max(a.util, b.util), free = Math.min(a.free, b.free);
+  const loaded = Date.now() - lastGpuUse < GPU_IDLE_S * 1000; // Modell liegt noch im VRAM → braucht keinen neuen Platz
+  if (util >= GPU_BUSY_UTIL) return { busy: true, why: `GPU ausgelastet (${util} %)` };
+  if (!loaded && free < GPU_MIN_FREE_MB) return { busy: true, why: `zu wenig freier GPU-Speicher (${free} MB)` };
+  return { busy: false, why: `GPU frei (${util} %, ${free} MB frei)` };
+}
+
+async function asr(base, audio, type, timeoutMs) {
   const ext = /mp4|m4a|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : /wav/.test(type) ? 'wav' : 'webm';
   const form = new FormData();
   form.append('audio_file', new Blob([audio], { type: type || 'audio/webm' }), 'aufnahme.' + ext);
@@ -318,8 +424,8 @@ async function transcribe(audio, type) {
   const prompt = encodeURIComponent(['Einkaufsliste', ...words].join(', ').slice(0, 600));
   let res;
   try {
-    res = await fetch(`${WHISPER_URL}/asr?task=transcribe&language=de&output=json&vad_filter=true&encode=true&initial_prompt=${prompt}`, {
-      method: 'POST', body: form, signal: AbortSignal.timeout(Number(process.env.WHISPER_TIMEOUT_MS || 120000))
+    res = await fetch(`${base}/asr?task=transcribe&language=de&output=json&vad_filter=true&encode=true&initial_prompt=${prompt}`, {
+      method: 'POST', body: form, signal: AbortSignal.timeout(timeoutMs)
     });
   } catch (e) {
     throw new Error(e.name === 'TimeoutError' ? 'Die Spracherkennung hat zu lange gebraucht.' : 'Spracherkennung (Whisper) nicht erreichbar.');
@@ -330,12 +436,39 @@ async function transcribe(audio, type) {
   return clean(parts.filter(t => t && !WHISPER_JUNK.test(t)).join(' '), 2000);
 }
 
+// GPU, wenn frei – sonst (oder wenn die GPU scheitert) CPU
+async function transcribe(audio, type) {
+  if (!WHISPER_URL && !WHISPER_GPU_URL) throw Object.assign(new Error('Keine Spracherkennung eingerichtet (WHISPER_URL).'), { status: 503 });
+  if (audio.length < 1000) throw Object.assign(new Error('Aufnahme ist leer.'), { status: 400 });
+  const t0 = Date.now();
+  let why = 'keine GPU eingerichtet';
+  if (WHISPER_GPU_URL) {
+    const g = await gpuBusy();
+    why = g.why;
+    if (!g.busy || !WHISPER_URL) {
+      try {
+        let text;
+        try { text = await asr(WHISPER_GPU_URL, audio, type, WHISPER_URL ? 60000 : 120000); } finally { lastGpuEnd = Date.now(); }
+        lastGpuUse = Date.now();
+        console.log(`Whisper: GPU – ${why}, ${Date.now() - t0} ms`);
+        return { text, device: 'gpu', ms: Date.now() - t0 };
+      } catch (e) {
+        if (!WHISPER_URL) throw e;
+        why = `GPU fehlgeschlagen: ${e.message}`;
+      }
+    }
+  }
+  const text = await asr(WHISPER_URL, audio, type, Number(process.env.WHISPER_TIMEOUT_MS || 120000));
+  console.log(`Whisper: CPU – ${why}, ${Date.now() - t0} ms`);
+  return { text, device: 'cpu', why, ms: Date.now() - t0 };
+}
+
 async function voiceItems(text) {
   text = clean(text, 2000);
   if (!text) return { byAI: false, items: [] };
   let raw = null, byAI = false;
-  // Nur mit Claude: kleine lokale Modelle waren im Test langsamer und ungenauer als die Regeln
-  if (anthropic && process.env.VOICE_AI !== 'off') {
+  // Nur mit Cloud-KI: kleine lokale Modelle waren im Test langsamer und ungenauer als die Regeln
+  if (cloudAI() && process.env.VOICE_AI !== 'off') {
     try { raw = (await askAI([{ type: 'text', text: `Mitschrift: "${text}"` }], VOICE_SCHEMA, VOICE_SYSTEM)).items; byAI = true; }
     catch (e) { console.error('Spracheingabe per KI fehlgeschlagen:', e.message); }
   }
@@ -566,7 +699,7 @@ async function suggestPlan(dates) {
     .filter(([d]) => d >= new Date(Date.now() - 21 * 864e5).toISOString().slice(0, 10))
     .map(([, p]) => p.title.toLowerCase());
   let picks = [];
-  if (AI && candidates.length > 1) {
+  if (aiConfig() && candidates.length > 1) {
     const schema = {
       type: 'object',
       properties: { days: { type: 'array', items: {
@@ -599,6 +732,40 @@ async function suggestPlan(dates) {
 }
 
 // ---------- HTTP ----------
+function aiStatus() {
+  const active = aiConfig();
+  return {
+    choice: aiCfg.provider, active: active?.provider || null, label: aiLabel(active),
+    ollama: OLLAMA_URL ? { model: OLLAMA_MODEL } : null,
+    providers: Object.fromEntries(CLOUD.map(p => {
+      const k = keyOf(p);
+      return [p, { keySet: !!k, hint: k ? '…' + k.slice(-4) : '', fromEnv: !aiCfg.keys[p] && !!envKeyOf(p), model: aiCfg.models[p] || '', defaultModel: PROVIDERS[p].model }];
+    }))
+  };
+}
+// Eingaben prüfen: provider, target (Anbieter, zu dem key/model gehören), key, model
+function aiInput(b) {
+  const bad = m => Object.assign(new Error(m), { status: 400 });
+  const out = {};
+  if (b.provider !== undefined) {
+    if (!['auto', 'off', 'ollama', ...CLOUD].includes(b.provider)) throw bad('Unbekannter Anbieter.');
+    out.provider = b.provider;
+  }
+  const target = b.target || out.provider;
+  if (CLOUD.includes(target)) out.target = target;
+  if (typeof b.key === 'string') {
+    const k = b.key.trim();
+    if (k && !/^[\x21-\x7e]{8,300}$/.test(k)) throw bad('Der API-Key sieht ungültig aus.');
+    out.key = k;
+  }
+  if (typeof b.model === 'string') {
+    const m = b.model.trim();
+    if (m && !/^[\w.:\/-]{1,100}$/.test(m)) throw bad('Ungültiger Modellname.');
+    out.model = m;
+  }
+  return out;
+}
+
 async function readRaw(req, limit) {
   const chunks = []; let size = 0;
   for await (const c of req) { size += c.length; if (size > limit) throw Object.assign(new Error('Anfrage zu groß.'), { status: 413 }); chunks.push(c); }
@@ -642,7 +809,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': type, 'cache-control': cache });
       return res.end(await fs.readFile(path.join(__dirname, 'public', url.pathname.slice(1))));
     }
-    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!AI, mealie: !!MEALIE_URL, stt: !!WHISPER_URL });
+    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!aiConfig(), mealie: !!MEALIE_URL, stt: !!(WHISPER_URL || WHISPER_GPU_URL) });
     if (req.method === 'POST' && url.pathname === '/api/plan/ingredients') {
       const { dates } = await readBody(req, 10_000);
       return json(res, 200, await planIngredients(Array.isArray(dates) ? dates.slice(0, 31) : []));
@@ -706,9 +873,33 @@ const server = http.createServer(async (req, res) => {
       await storeRecipe(await readBody(req, 200_000));
       return json(res, 200, { ok: true });
     }
+    if (url.pathname === '/api/ai' && req.method === 'GET') return json(res, 200, aiStatus());
+    if (url.pathname === '/api/ai' && req.method === 'POST') {
+      const b = await readBody(req, 5000);
+      const c = aiInput(b);
+      if (c.provider) aiCfg.provider = c.provider;
+      if (c.target && c.key !== undefined) { if (c.key) aiCfg.keys[c.target] = c.key; else delete aiCfg.keys[c.target]; }
+      if (c.target && c.model !== undefined) { if (c.model) aiCfg.models[c.target] = c.model; else delete aiCfg.models[c.target]; }
+      await saveAI();
+      console.log('KI-Anbindung geändert:', aiLabel() || 'aus');
+      return json(res, 200, aiStatus());
+    }
+    if (url.pathname === '/api/ai/test' && req.method === 'POST') {
+      // testet die (noch ungespeicherte) Auswahl; ohne neuen Key wird der gespeicherte genommen
+      const c = aiInput(await readBody(req, 5000));
+      let p = c.provider || aiCfg.provider;
+      if (p === 'auto') p = aiConfig()?.provider;
+      if (!p || p === 'off') throw Object.assign(new Error('KI ist ausgeschaltet.'), { status: 400 });
+      if (p === 'ollama' && !OLLAMA_URL) throw Object.assign(new Error('Ollama ist nicht eingerichtet (OLLAMA_URL).'), { status: 400 });
+      const cfg = { provider: p, key: c.key || keyOf(p), model: c.model || modelOf(p) };
+      if (p !== 'ollama' && !cfg.key) throw Object.assign(new Error('Bitte einen API-Key eingeben.'), { status: 400 });
+      const t0 = Date.now();
+      const r = await askAI([{ type: 'text', text: 'Rezept "Test": 2 Zwiebeln, 200 g Reis' }], ITEM_SCHEMA, SYSTEM, cfg);
+      return json(res, 200, { ok: true, label: aiLabel(cfg), ms: Date.now() - t0, items: (r.items || []).map(i => i.name) });
+    }
     if (req.method === 'POST' && url.pathname === '/api/transcribe') {
       const audio = await readRaw(req, 15_000_000);
-      return json(res, 200, { text: await transcribe(audio, String(req.headers['content-type'] || '')) });
+      return json(res, 200, await transcribe(audio, String(req.headers['content-type'] || '')));
     }
     if (req.method === 'POST' && url.pathname === '/api/voice') {
       const body = await readBody(req, 20_000);
@@ -723,12 +914,13 @@ const server = http.createServer(async (req, res) => {
   } catch (e) {
     console.error(req.method, url.pathname, e);
     let msg = e.message || 'Fehler';
-    if (e instanceof Anthropic.APIError) msg = e instanceof Anthropic.RateLimitError ? 'KI ist gerade ausgelastet, bitte gleich nochmal versuchen.' : e instanceof Anthropic.AuthenticationError ? 'ANTHROPIC_API_KEY ist ungültig.' : `KI-Fehler (${e.status ?? 'Verbindung'}).`;
+    if (e instanceof Anthropic.APIError) msg = e instanceof Anthropic.RateLimitError ? 'KI ist gerade ausgelastet, bitte gleich nochmal versuchen.' : e instanceof Anthropic.AuthenticationError ? 'Claude: API-Key ungültig.' : e instanceof Anthropic.NotFoundError ? 'Claude: Modell nicht gefunden.' : `KI-Fehler (${e.status ?? 'Verbindung'}).`;
     if (!res.headersSent) json(res, e.status && e.status < 500 && !(e instanceof Anthropic.APIError) ? e.status : 500, { error: msg });
   }
 });
 
 await loadState();
+await loadAI();
 await loadRecipes();
 await loadPush();
-server.listen(PORT, () => console.log(`Einkaufsliste läuft auf Port ${PORT} (KI-Import: ${AI || 'aus'}, Mealie: ${MEALIE_URL || 'aus'}, Whisper: ${WHISPER_URL || 'aus'})`));
+server.listen(PORT, () => console.log(`Einkaufsliste läuft auf Port ${PORT} (KI: ${aiLabel() || 'aus'}, Mealie: ${MEALIE_URL || 'aus'}, Whisper: ${[WHISPER_GPU_URL && 'GPU ' + WHISPER_GPU_URL, WHISPER_URL && 'CPU ' + WHISPER_URL].filter(Boolean).join(' / ') || 'aus'})`));

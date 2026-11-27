@@ -522,7 +522,7 @@ $('#impAdd').addEventListener('click', () => {
 const voiceDlg = $('#voiceDlg'), voiceText = $('#voiceText');
 const CAN_REC = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder);
 const MAX_REC = 60; // Sekunden
-let stt = store.get('stt', false), recorder = null, recStream = null, recChunks = [], recTimer = null, recStart = 0, recCancel = false, voiceItems = [];
+let lastStt = '', stt = store.get('stt', false), recorder = null, recStream = null, recChunks = [], recTimer = null, recStart = 0, recCancel = false, voiceItems = [];
 const vmsg = (t, err) => { const m = $('#voiceMsg'); m.innerHTML = t || ''; m.className = 'msg' + (err ? ' err' : ''); };
 const tabLabel = { lebensmittel: 'Lebensmittel', haushalt: 'Haushalt' };
 const groupOptions = Object.keys(GROUPS).map(t => `<optgroup label="${tabLabel[t]}">` + GROUPS[t].map(g => `<option value="${t}|${esc(g)}">${esc(g)}</option>`).join('') + '</optgroup>').join('');
@@ -584,6 +584,7 @@ async function sendAudio(blob) {
     if (!r.ok) throw new Error(j.error || 'Spracherkennung fehlgeschlagen.');
     if (!j.text) { voiceStage('input'); micLabel(); return vmsg('Nichts verstanden – nochmal sprechen oder tippen.', true); }
     voiceText.value = [voiceText.value.trim(), j.text].filter(Boolean).join(', ');
+    lastStt = `verschriftet auf ${j.device === 'gpu' ? 'GPU' : 'CPU'} in ${(j.ms / 1000).toFixed(1).replace('.', ',')} s${j.device === 'cpu' && j.why ? ` (${j.why})` : ''}`;
     recognizeVoice();
   } catch (e) {
     voiceStage('input'); micLabel();
@@ -623,7 +624,8 @@ async function recognizeVoice() {
 }
 function showVoicePreview(text) {
   voiceStage('confirm');
-  vmsg(`„${esc(text)}“<br><b>${voiceItems.length} Artikel erkannt</b> – prüfen, korrigieren, dann hinzufügen:`);
+  vmsg(`„${esc(text)}“${lastStt ? `<br><small class="hint">${esc(lastStt)}</small>` : ''}<br><b>${voiceItems.length} Artikel erkannt</b> – prüfen, korrigieren, dann hinzufügen:`);
+  lastStt = '';
   $('#voicePreview').innerHTML = '<div class="group">' + voiceItems.map((it, n) => {
     const open = state.items.find(i => !i.checked && i.tab === it.tab && nameKey(i.name) === nameKey(it.name));
     return `<div class="row" data-v="${n}"><label class="cb"><input type="checkbox" checked aria-label="${esc(it.name)} übernehmen"></label>` +
@@ -817,7 +819,72 @@ $('#settingsBtn').addEventListener('click', () => {
   mkDraft = structuredClone(state.markets);
   mkSel = Math.max(0, mkDraft.findIndex(m => m.id === market));
   renderMarketEditor();
+  loadAIStatus();
   settingsDlg.showModal();
+});
+
+// KI-Anbindung – Keys bleiben auf dem Server, hier nur "gesetzt (…abcd)"
+let aiStatus = null;
+const aiMsg = (t, err) => { const m = $('#aiMsg'); m.innerHTML = t || ''; m.className = 'msg' + (err ? ' err' : ''); };
+async function loadAIStatus() {
+  aiMsg(''); $('#aiKey').value = '';
+  try { aiStatus = await getJSON('/api/ai'); } catch { aiStatus = null; $('#aiHint').textContent = 'Offline – KI-Einstellungen nicht verfügbar.'; return; }
+  $('#aiProv').value = aiStatus.choice;
+  renderAI();
+}
+function renderAI() {
+  if (!aiStatus) return;
+  const p = $('#aiProv').value, cloud = aiStatus.providers[p];
+  $('#aiCloud').hidden = !cloud;
+  if (cloud) {
+    $('#aiKey').placeholder = cloud.keySet ? `gespeichert (${cloud.hint})${cloud.fromEnv ? ' – aus .env' : ''}` : { claude: 'sk-ant-…', openai: 'sk-…', deepseek: 'sk-…' }[p];
+    $('#aiKeyDel').hidden = !cloud.keySet || cloud.fromEnv;
+    $('#aiModel').placeholder = cloud.defaultModel;
+    if (document.activeElement !== $('#aiModel')) $('#aiModel').value = cloud.model;
+  }
+  const now = aiStatus.label ? `Aktiv: ${aiStatus.label}.` : 'Aktiv: keine KI.';
+  const extra = {
+    auto: 'Automatisch: Ollama, falls eingerichtet, sonst der erste Anbieter mit Key.',
+    ollama: aiStatus.ollama ? `Läuft auf deinem Server (${aiStatus.ollama.model}) – nichts verlässt das Haus.` : 'Ollama ist nicht eingerichtet (OLLAMA_URL).',
+    claude: 'Rezepte, Screenshots und Mitschriften gehen an Anthropic.',
+    openai: 'Rezepte, Screenshots und Mitschriften gehen an OpenAI.',
+    deepseek: 'Rezepte und Mitschriften gehen an DeepSeek (China). Kein Screenshot-Import – DeepSeek liest keine Bilder.',
+    off: 'Ohne KI: nur Rezeptseiten mit Rezept-Daten (z. B. Chefkoch), Spracheingabe per Regeln.'
+  }[p];
+  $('#aiHint').textContent = `${now} ${extra}${cloud ? ' Der Key wird nur auf dem Server gespeichert.' : ''}`;
+}
+$('#aiProv').addEventListener('change', () => { aiMsg(''); $('#aiKey').value = ''; renderAI(); });
+function aiForm() {
+  const p = $('#aiProv').value, body = { provider: p };
+  if (aiStatus?.providers[p]) {
+    body.model = $('#aiModel').value.trim();
+    if ($('#aiKey').value.trim()) body.key = $('#aiKey').value.trim();
+  }
+  return body;
+}
+$('#aiTest').addEventListener('click', async function () {
+  this.disabled = true; aiMsg('<span class="spinner"></span>Teste …');
+  try {
+    const r = await api('/api/ai/test', aiForm());
+    aiMsg(`✓ ${esc(r.label)} antwortet (${(r.ms / 1000).toFixed(1)} s): ${esc(r.items.join(', ') || 'leer')}`);
+  } catch (e) { aiMsg(esc(e.message), true); }
+  this.disabled = false;
+});
+$('#aiSave').addEventListener('click', async function () {
+  this.disabled = true;
+  try {
+    aiStatus = await api('/api/ai', aiForm());
+    ai = !!aiStatus.active; knownCache = null;
+    $('#aiKey').value = ''; renderAI();
+    aiMsg(aiStatus.label ? `Gespeichert – ${esc(aiStatus.label)}.` : 'Gespeichert – KI ist aus.', !aiStatus.label && $('#aiProv').value !== 'off');
+  } catch (e) { aiMsg(esc(e.message), true); }
+  this.disabled = false;
+});
+$('#aiKeyDel').addEventListener('click', async () => {
+  const p = $('#aiProv').value;
+  if (!confirm(`Gespeicherten ${aiStatus.providers[p] ? $('#aiProv').selectedOptions[0].text : ''}-Key löschen?`)) return;
+  try { aiStatus = await api('/api/ai', { target: p, key: '' }); ai = !!aiStatus.active; renderAI(); aiMsg('Key gelöscht.'); }
+  catch (e) { aiMsg(esc(e.message), true); }
 });
 $('#deviceName').addEventListener('change', function () { commit({ type: 'device', device, name: this.value.trim() }); toast('Gerätename gespeichert'); });
 settingsDlg.addEventListener('click', e => {
