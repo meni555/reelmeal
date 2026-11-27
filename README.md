@@ -58,3 +58,23 @@ Unten auf der Seite „🔕 Benachrichtigungen an“ tippen (auf dem iPhone nur 
 einen 30-Sekunden-Timer neu (`PUSH_DELAY_SECONDS`), erst wenn er abläuft, geht eine einzige Nachricht raus.
 Wer selbst geändert hat, bekommt keine Nachricht; was sich innerhalb des Fensters aufhebt (hinzugefügt und wieder gelöscht), wird nicht gemeldet.
 Die VAPID-Schlüssel und Anmeldungen liegen in `data/push.json`.
+
+## Essensplan
+
+Tab „Essensplan“: pro Tag eine Hauptmahlzeit – bekanntes Rezept (gemerkt/Mealie) oder freier Eintrag, mit Portionen.
+„Auf die Liste“ sammelt die Zutaten aller noch offenen Tage der Woche, rechnet sie auf die Portionen um
+(Rezept-Portionen aus Mealie bzw. der Rezeptseite), addiert gleiche Zutaten über Rezepte hinweg und markiert,
+was schon auf der Liste steht. „Vorschlagen“ füllt freie Tage aus den bekannten Rezepten (mit KI, sonst zufällig).
+
+## Märkte, Einkaufsmodus & Co.
+
+- **Märkte** (Aldi, Lidl, Rewe, Edeka, eigene): Auswahl oben in der Liste, Abteilungen in Laufweg-Reihenfolge.
+  Reihenfolge unter ⚙️ änderbar; nach ≥ 2 Einkäufen mit gewähltem Markt wird eine gelernte Reihenfolge angeboten.
+- **Einkaufsmodus**: Offenes zuerst, fertige Abteilungen nach unten, Bildschirm bleibt an, „Einkauf abschließen“.
+- **Offline**: Änderungen werden auf dem Gerät gespeichert und nachgesendet (Punkt oben orange = wartet).
+- **Ändern**: Artikel antippen → Name, Menge, Abteilung, Liste. Gelernte Abteilungen gelten künftig für den Artikel.
+- **Doppelte**: Steht ein Artikel offen auf der Liste, wird nur die Menge ergänzt (gleiche Einheiten werden addiert).
+- **Vorschläge**: häufig gekaufte Artikel als Chips unter dem Eingabefeld.
+- **Rückgängig** nach Löschen/Abschließen/Zurücksetzen, **Gerätenamen** in Push-Nachrichten, **📤 Teilen** als Text.
+
+Gemeinsame Logik (Abteilungen, Mengen, Änderungen) liegt in `public/shared/` und läuft auf Server und Gerät.

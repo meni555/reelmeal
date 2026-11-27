@@ -11,521 +11,192 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/app.css">
 <title>Wocheneinkauf</title>
-<style>
-  :root {
-    --bg: #f7f8f5; --card: #ffffff; --text: #1a1f1b; --muted: #6c746d; --line: #e3e8e2;
-    --accent: #2e6b3f; --accent-2: #2e7d32; --check-bg: #eef2ec; --danger: #b3261e;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #111412; --card: #1b1f1c; --text: #ecf1ec; --muted: #929b93; --line: #2a302b;
-      --accent: #5fae75; --accent-2: #66bb6a; --check-bg: #222823; --danger: #ef6b5f;
-    }
-  }
-  :root[data-theme="dark"] {
-    --bg: #111412; --card: #1b1f1c; --text: #ecf1ec; --muted: #929b93; --line: #2a302b;
-    --accent: #5fae75; --accent-2: #66bb6a; --check-bg: #222823; --danger: #ef6b5f;
-  }
-  [hidden] { display: none !important; }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; }
-  body {
-    background: var(--bg); color: var(--text);
-    font: 17px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    padding: calc(12px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
-    max-width: 560px; margin: 0 auto; -webkit-text-size-adjust: 100%;
-  }
-  body:has(dialog[open]) { overflow: hidden; }
-  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; }
-  h1 { font-size: 1.4rem; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .status { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .9rem; white-space: nowrap; }
-  .push-hint { text-align: center; color: var(--muted); font-size: .82rem; margin: 10px 0 0; }
-  footer button.on { color: var(--accent); border-color: var(--accent); }
-  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
-  .dot.on { background: var(--accent-2); }
-  .dot.off { background: var(--danger); }
-  .toolbar { display: flex; gap: 8px; margin-bottom: 4px; }
-  button { font: inherit; cursor: pointer; color: var(--text); }
-  .btn { flex: 1; font-size: .95rem; min-height: 44px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); white-space: nowrap; }
-  .btn:disabled { opacity: .5; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-  .btn.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
-  .tabs { display: flex; gap: 8px; margin-bottom: 12px; position: sticky; top: 0; background: var(--bg); padding: 8px 0; z-index: 2; }
-  .tabs button { flex: 1; min-width: 0; font-size: .95rem; font-weight: 600; padding: 10px 6px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); white-space: nowrap; }
-  .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .tabs .count { font-weight: 400; opacity: .8; font-size: .8rem; }
-  .group { background: var(--card); border: 1px solid var(--line); border-radius: 16px; margin-bottom: 14px; overflow: hidden; }
-  .group h2 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0; padding: 12px 16px 6px; }
-  .row { display: flex; align-items: center; border-top: 1px solid var(--line); }
-  .group h2 + .row { border-top: 0; }
-  .row:has(input:checked) { background: var(--check-bg); }
-  label.item { flex: 1; display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-height: 52px; cursor: pointer; user-select: none; min-width: 0; }
-  label.item input { position: absolute; opacity: 0; pointer-events: none; }
-  .box { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--muted); display: grid; place-items: center; transition: background .15s, border-color .15s; }
-  .box svg { width: 14px; height: 14px; opacity: 0; stroke: #fff; }
-  .txt { min-width: 0; overflow-wrap: anywhere; }
-  .txt small { display: block; color: var(--muted); font-size: .82rem; }
-  input:checked + .box { background: var(--accent-2); border-color: var(--accent-2); }
-  input:checked + .box svg { opacity: 1; }
-  input:checked ~ .txt { text-decoration: line-through; color: var(--muted); }
-  .del { display: none; flex: none; width: 44px; height: 44px; margin-right: 6px; border: 0; background: none; color: var(--danger); font-size: 1.3rem; }
-  body.editing .del { display: block; }
-  .done-msg { text-align: center; color: var(--accent-2); font-weight: 600; margin: 4px 0 16px; }
-  .empty { text-align: center; color: var(--muted); margin: 24px 0; }
-  form.add { display: flex; flex-wrap: wrap; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 12px; margin-bottom: 14px; }
-  input[type=text], input[type=url], select {
-    font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
-    padding: 10px; min-height: 44px; min-width: 0; width: 100%; max-width: 100%;
-  }
-  input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  form.add .name { flex: 1 1 calc(100% - 56px); order: 0; }
-  form.add .btn { flex: 0 0 48px; order: 1; padding: 0; font-size: 1.3rem; }
-  form.add .note, form.add select { flex: 1 1 calc(50% - 4px); order: 2; }
-  footer { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 20px; }
-  footer button { font-size: .9rem; color: var(--muted); background: none; border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; }
-  dialog {
-    width: 100%; max-width: 560px; max-height: 92dvh; margin: auto auto 0; padding: 0;
-    border: 1px solid var(--line); border-bottom: 0; border-radius: 20px 20px 0 0;
-    background: var(--bg); color: var(--text); overflow: hidden;
-  }
-  dialog[open] { display: flex; flex-direction: column; }
-  @media (min-width: 600px) { dialog { margin: auto; border-bottom: 1px solid var(--line); border-radius: 20px; max-height: calc(100dvh - 48px); } }
-  @media (max-width: 359px) {
-    h1 { font-size: 1.2rem; }
-    .tabs .ico { display: none; }
-  }
-  dialog::backdrop { background: rgb(0 0 0 / .45); }
-  .dlg-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 8px 6px 16px; }
-  .dlg-head h3 { margin: 0; font-size: 1.15rem; outline: none; }
-  .x { width: 44px; height: 44px; border: 0; background: none; color: var(--muted); font-size: 1.3rem; flex: none; }
-  .dlg-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 8px; }
-  .imp-src { display: grid; gap: 10px; }
-  .imp-src .line { display: flex; gap: 8px; }
-  .imp-src .line input { flex: 1 1 0; width: 0; }
-  .imp-src .line .btn { flex: 0 0 auto; }
-  .or { text-align: center; color: var(--muted); font-size: .85rem; }
-  .msg { margin: 12px 0 0; font-size: .92rem; overflow-wrap: anywhere; }
-  .msg:empty { display: none; }
-  .msg.err { color: var(--danger); }
-  .preview { margin-top: 12px; }
-  .preview .group { margin-bottom: 0; }
-  .preview .row { flex-wrap: wrap; padding-bottom: 10px; }
-  .preview .row label.item { flex: 1 1 100%; padding: 10px 12px 6px; min-height: 0; }
-  .preview .row select { margin: 0 12px 0 50px; width: auto; flex: 0 1 auto; min-height: 36px; padding: 4px 8px; font-size: 16px; }
-  .preview input:checked ~ .txt { text-decoration: none; color: var(--text); }
-  .preview .row:has(input:checked) { background: none; }
-  .preview .row:has(input:not(:checked)) { opacity: .5; }
-  .preview .row:has(input:not(:checked)) select { display: none; }
-  .known { display: grid; gap: 6px; }
-  .imp-src.picked > :not(.known) { display: none; }
-  .known label { font-size: .85rem; color: var(--muted); }
-  .known small { color: var(--muted); font-size: .8rem; }
-  .opts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: .92rem; }
-  .opts label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
-  .opts input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent-2); }
-  .linkbtn { border: 0; background: none; color: var(--danger); font-size: .9rem; min-height: 44px; padding: 0 4px; }
-  .dlg-actions { display: flex; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
-  .dlg-actions:has(#impAdd[hidden]) { display: none; }
-  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-</style>
 </head>
 <body>
 
 <header>
   <h1>🛒 Wocheneinkauf</h1>
-  <span class="status"><span id="progress"></span><span class="dot" id="dot" title="Verbindung"></span></span>
+  <div class="hdr-r">
+    <span class="status"><span id="progress"></span><span class="dot" id="dot" title="Verbindung"></span></span>
+    <button class="icon" id="shareBtn" aria-label="Liste teilen">📤</button>
+    <button class="icon" id="settingsBtn" aria-label="Einstellungen">⚙️</button>
+  </div>
 </header>
 
-<div class="toolbar">
-  <button class="btn primary" id="openImport">📖 Rezept-Import</button>
-  <button class="btn" id="toggleEdit">✏️ Bearbeiten</button>
-</div>
-
 <nav class="tabs">
-  <button data-tab="lebensmittel" class="active"><span class="ico">🥕</span> Lebensmittel <span class="count" data-count="lebensmittel"></span></button>
-  <button data-tab="haushalt"><span class="ico">🧽</span> Haushalt <span class="count" data-count="haushalt"></span></button>
+  <button data-tab="lebensmittel"><span><span class="ico">🥕 </span>Lebensmittel</span><span class="count" data-count="lebensmittel"></span></button>
+  <button data-tab="haushalt"><span><span class="ico">🧽 </span>Haushalt</span><span class="count" data-count="haushalt"></span></button>
+  <button data-tab="plan"><span><span class="ico">📅 </span>Essensplan</span><span class="count" id="planCount"></span></button>
 </nav>
 
-<main id="list"></main>
+<section id="listView">
+  <div class="markets" id="markets" role="radiogroup" aria-label="Markt"></div>
+  <div class="toolbar">
+    <button class="btn" id="openImport"><span class="ico">📖 </span>Rezept</button>
+    <button class="btn" id="toggleEdit"><span class="ico">✏️ </span>Ändern</button>
+    <button class="btn" id="toggleShop"><span class="ico">🛒 </span>Einkaufen</button>
+  </div>
+  <p class="mode-hint" id="editHint" hidden>Antippen zum Bearbeiten · ✕ zum Löschen</p>
+  <main id="list"></main>
 
-<form class="add" id="addForm" autocomplete="off">
-  <input type="text" class="name" name="name" placeholder="Artikel hinzufügen …" required maxlength="120">
-  <input type="text" class="note" name="note" placeholder="Menge / Notiz" maxlength="200">
-  <select name="group" aria-label="Abteilung"></select>
-  <button class="btn primary" type="submit">＋</button>
-</form>
+  <form class="add" id="addForm" autocomplete="off">
+    <input type="text" class="name" name="name" placeholder="Artikel hinzufügen …" required maxlength="120" enterkeyhint="done">
+    <button class="btn primary" type="submit" aria-label="Hinzufügen">＋</button>
+    <input type="text" class="note" name="note" placeholder="Menge / Notiz" maxlength="200">
+    <select name="group" aria-label="Abteilung"></select>
+  </form>
+  <div class="sugg" id="sugg"></div>
 
-<footer>
-  <button id="removeChecked">Erledigte löschen</button>
-  <button id="reset">Häkchen zurücksetzen</button>
-  <button id="pushBtn" hidden>🔔 Benachrichtigungen an</button>
-</footer>
-<p class="push-hint" id="pushHint" hidden></p>
+  <footer>
+    <button id="removeChecked">Erledigte löschen</button>
+    <button id="reset">Häkchen zurücksetzen</button>
+  </footer>
+  <div class="shopbar" id="shopBar" hidden><button class="btn primary" id="finishShop">✓ Einkauf abschließen</button></div>
+</section>
 
+<section id="planView" hidden>
+  <div class="weeknav">
+    <button class="icon" id="prevWeek" aria-label="Vorherige Woche">‹</button>
+    <div><b id="weekLabel"></b><small id="weekSub"></small></div>
+    <button class="icon" id="nextWeek" aria-label="Nächste Woche">›</button>
+  </div>
+  <div class="days" id="days"></div>
+  <div class="plan-actions">
+    <button class="btn primary" id="weekToList">🛒 Zutaten → Liste</button>
+    <button class="btn" id="suggestWeek">✨ Vorschlagen</button>
+  </div>
+  <p class="mode-hint" id="planMsg"></p>
+</section>
+
+<div class="toast" id="toast" hidden><span id="toastText"></span><button id="toastUndo">Rückgängig</button></div>
+
+<!-- Rezept-Import / Zutaten-Vorschau -->
 <dialog id="importDlg">
   <div class="dlg-head">
-    <h3 tabindex="-1" autofocus>Rezept importieren</h3>
-    <button class="x" id="impX" aria-label="Schließen">✕</button>
+    <h3 tabindex="-1" autofocus id="impTitle">Rezept importieren</h3>
+    <button class="x" data-close aria-label="Schließen">✕</button>
   </div>
   <div class="dlg-body">
-  <div class="imp-src" id="impSrc">
-    <div class="known">
-      <label for="knownSel">Bekanntes Rezept</label>
-      <select id="knownSel"><option value="">Rezepte werden geladen …</option></select>
-      <small id="knownInfo" hidden></small>
+    <div class="imp-src" id="impSrc">
+      <div class="known">
+        <label for="knownSel">Bekanntes Rezept</label>
+        <select id="knownSel"><option value="">Rezepte werden geladen …</option></select>
+        <small id="knownInfo" hidden></small>
+      </div>
+      <div class="or">oder neu importieren</div>
+      <div class="line">
+        <input type="url" id="impUrl" placeholder="Link zum Rezept einfügen" inputmode="url">
+        <button class="btn primary" id="impUrlBtn">Laden</button>
+      </div>
+      <div class="or">oder</div>
+      <button class="btn" id="impShotBtn">🖼️ Screenshot / Foto wählen</button>
+      <input type="file" id="impFile" accept="image/*" hidden>
     </div>
-    <div class="or">oder neu importieren</div>
-    <div class="line">
-      <input type="url" id="impUrl" placeholder="Link zum Rezept einfügen" inputmode="url">
-      <button class="btn primary" id="impUrlBtn">Laden</button>
+    <p class="msg" id="impMsg"></p>
+    <div class="preview" id="impPreview"></div>
+    <div class="opts" id="impOpts" hidden>
+      <label id="saveWrap"><input type="checkbox" id="impSave" checked> <span id="saveLabel">Als bekanntes Rezept merken</span></label>
+      <button class="linkbtn" id="impForget" type="button" hidden>Aus bekannten Rezepten entfernen</button>
     </div>
-    <div class="or">oder</div>
-    <button class="btn" id="impShotBtn">🖼️ Screenshot / Foto wählen</button>
-    <input type="file" id="impFile" accept="image/*" hidden>
   </div>
-  <p class="msg" id="impMsg"></p>
-  <div class="preview" id="impPreview"></div>
-  <div class="opts" id="impOpts" hidden>
-    <label id="saveWrap"><input type="checkbox" id="impSave" checked> Als bekanntes Rezept merken</label>
-    <button class="linkbtn" id="impForget" type="button" hidden>Aus bekannten Rezepten entfernen</button>
-  </div>
-  </div>
-  <div class="dlg-actions">
-    <button class="btn" id="impCancel">Schließen</button>
-    <button class="btn primary" id="impAdd" hidden>Hinzufügen</button>
+  <div class="dlg-actions" id="impActions" hidden>
+    <button class="btn" data-close>Schließen</button>
+    <button class="btn primary" id="impAdd">Hinzufügen</button>
   </div>
 </dialog>
 
-<script>
-(function () {
-  var CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
-  var state = { version: 0, items: [] }, groups = { lebensmittel: [], haushalt: [] }, ai = false;
-  var tab = 'lebensmittel';
-  try { tab = localStorage.getItem('einkauf-tab') || tab; } catch (e) {}
-  if (tab !== 'haushalt') tab = 'lebensmittel';
+<!-- Artikel bearbeiten -->
+<dialog id="editDlg">
+  <div class="dlg-head">
+    <h3 tabindex="-1" autofocus>Artikel bearbeiten</h3>
+    <button class="x" data-close aria-label="Schließen">✕</button>
+  </div>
+  <form class="dlg-body form" id="editForm" method="dialog">
+    <label>Name<input type="text" name="name" required maxlength="120"></label>
+    <label>Menge / Notiz<input type="text" name="note" maxlength="200"></label>
+    <label>Liste<select name="tab"><option value="lebensmittel">Lebensmittel</option><option value="haushalt">Haushalt</option></select></label>
+    <label>Abteilung<select name="group"></select></label>
+  </form>
+  <div class="dlg-actions">
+    <button class="btn danger" id="editDelete">Löschen</button>
+    <button class="btn primary" id="editSave">Speichern</button>
+  </div>
+</dialog>
 
-  var $ = function (s) { return document.querySelector(s); };
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
+<!-- Essen planen -->
+<dialog id="mealDlg">
+  <div class="dlg-head">
+    <h3 tabindex="-1" autofocus id="mealTitle">Essen planen</h3>
+    <button class="x" data-close aria-label="Schließen">✕</button>
+  </div>
+  <div class="dlg-body form">
+    <label>Bekanntes Rezept<select id="mealRecipe"><option value="">Rezepte werden geladen …</option></select></label>
+    <small class="hint" id="mealInfo" hidden></small>
+    <div class="or">oder</div>
+    <label>Eigener Eintrag<input type="text" id="mealText" placeholder="z. B. Pizza bestellen, Reste …" maxlength="120"></label>
+    <div class="stepper-row">
+      <span>Portionen</span>
+      <div class="stepper"><button type="button" class="icon" data-step="-1" aria-label="weniger">−</button><b id="mealServings">2</b><button type="button" class="icon" data-step="1" aria-label="mehr">+</button></div>
+    </div>
+    <p class="hint" id="mealState" hidden></p>
+    <button class="btn" id="mealToList" hidden>🛒 Zutaten dieses Tages → Liste</button>
+  </div>
+  <div class="dlg-actions">
+    <button class="btn danger" id="mealDelete">Entfernen</button>
+    <button class="btn primary" id="mealSave">Speichern</button>
+  </div>
+</dialog>
 
-  function api(path, body) {
-    return fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-      .then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Fehler'); return j; }); });
-  }
-  var device = '';
-  try { device = localStorage.getItem('einkauf-device') || ''; } catch (e) {}
-  if (!device) {
-    device = Array.prototype.map.call(crypto.getRandomValues(new Uint8Array(12)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
-    try { localStorage.setItem('einkauf-device', device); } catch (e) {}
-  }
-  function op(o) { o.device = device; return api('/api/op', o).catch(function (e) { alert('Konnte nicht speichern: ' + e.message); }); }
+<!-- Wochenvorschlag -->
+<dialog id="suggestDlg">
+  <div class="dlg-head">
+    <h3 tabindex="-1" autofocus>Vorschlag für die Woche</h3>
+    <button class="x" data-close aria-label="Schließen">✕</button>
+  </div>
+  <div class="dlg-body">
+    <p class="msg" id="suggestMsg"></p>
+    <div class="preview" id="suggestList"></div>
+  </div>
+  <div class="dlg-actions" id="suggestActions" hidden>
+    <button class="btn" id="suggestAgain">🔄 Neu würfeln</button>
+    <button class="btn primary" id="suggestTake">Übernehmen</button>
+  </div>
+</dialog>
 
-  // ---------- Darstellung ----------
-  function render() {
-    var main = $('#list'), html = '', total = 0, done = 0;
-    ['lebensmittel', 'haushalt'].forEach(function (t) {
-      var its = state.items.filter(function (i) { return i.tab === t; });
-      var c = its.filter(function (i) { return i.checked; }).length;
-      total += its.length; done += c;
-      document.querySelector('[data-count="' + t + '"]').textContent = c + '/' + its.length;
-    });
-    $('#progress').textContent = done + ' / ' + total + ' erledigt';
+<!-- Einstellungen -->
+<dialog id="settingsDlg">
+  <div class="dlg-head">
+    <h3 tabindex="-1" autofocus>Einstellungen</h3>
+    <button class="x" data-close aria-label="Schließen">✕</button>
+  </div>
+  <div class="dlg-body form">
+    <h4>Dieses Gerät</h4>
+    <label>Name (erscheint in Benachrichtigungen)<input type="text" id="deviceName" maxlength="30" placeholder="z. B. Kim"></label>
+    <button class="btn" id="pushBtn" hidden>🔕 Benachrichtigungen an</button>
+    <p class="hint" id="pushHint" hidden></p>
 
-    var items = state.items.filter(function (i) { return i.tab === tab; });
-    if (!items.length) html = '<p class="empty">Noch nichts auf der Liste.</p>';
-    else if (items.every(function (i) { return i.checked; })) html = '<p class="done-msg">✅ ' + (tab === 'haushalt' ? 'Haushalt' : 'Lebensmittel') + ' erledigt!</p>';
-    (groups[tab] || []).forEach(function (g) {
-      var gi = items.filter(function (i) { return i.group === g; });
-      if (!gi.length) return;
-      html += '<div class="group"><h2>' + esc(g) + '</h2>';
-      gi.forEach(function (i) {
-        html += '<div class="row"><label class="item"><input type="checkbox" data-id="' + i.id + '"' + (i.checked ? ' checked' : '') + '><span class="box">' + CHECK +
-          '</span><span class="txt">' + esc(i.name) + (i.note ? '<small>' + esc(i.note) + '</small>' : '') + '</span></label>' +
-          '<button class="del" data-del="' + i.id + '" aria-label="' + esc(i.name) + ' löschen">✕</button></div>';
-      });
-      html += '</div>';
-    });
-    main.innerHTML = html;
-    document.querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('active', b.dataset.tab === tab); });
+    <h4>Essensplan</h4>
+    <div class="stepper-row">
+      <span>Standard-Portionen</span>
+      <div class="stepper"><button type="button" class="icon" data-sstep="-1" aria-label="weniger">−</button><b id="defServings">2</b><button type="button" class="icon" data-sstep="1" aria-label="mehr">+</button></div>
+    </div>
 
-    var sel = $('#addForm select'), prev = sel.value;
-    sel.innerHTML = (groups[tab] || []).map(function (g) { return '<option>' + esc(g) + '</option>'; }).join('');
-    if ((groups[tab] || []).indexOf(prev) >= 0) sel.value = prev;
-  }
+    <h4>Märkte</h4>
+    <div class="line"><select id="mkSel" aria-label="Markt wählen"></select><button class="btn" id="mkAdd" type="button">＋ Neu</button></div>
+    <label>Name<input type="text" id="mkName" maxlength="30"></label>
+    <div class="seg" id="mkTabs"><button type="button" data-mtab="lebensmittel" class="on">Lebensmittel</button><button type="button" data-mtab="haushalt">Haushalt</button></div>
+    <p class="hint">Reihenfolge so, wie du durch den Markt läufst:</p>
+    <ol class="order" id="mkOrder"></ol>
+    <button class="btn" id="mkLearn" type="button" hidden></button>
+    <div class="line">
+      <button class="btn danger" id="mkDel" type="button">Markt löschen</button>
+      <button class="btn primary" id="mkSave" type="button">Märkte speichern</button>
+    </div>
+  </div>
+</dialog>
 
-  $('#list').addEventListener('change', function (e) {
-    var id = e.target.dataset.id; if (!id) return;
-    var it = state.items.find(function (i) { return i.id === id; });
-    if (it) it.checked = e.target.checked;
-    if (navigator.vibrate) { try { navigator.vibrate(10); } catch (x) {} }
-    render();
-    op({ type: 'toggle', id: id, checked: e.target.checked });
-  });
-  $('#list').addEventListener('click', function (e) {
-    var id = e.target.dataset && e.target.dataset.del; if (!id) return;
-    state.items = state.items.filter(function (i) { return i.id !== id; });
-    render();
-    op({ type: 'delete', id: id });
-  });
-
-  document.querySelectorAll('.tabs button').forEach(function (b) {
-    b.addEventListener('click', function () {
-      tab = b.dataset.tab;
-      try { localStorage.setItem('einkauf-tab', tab); } catch (e) {}
-      render();
-    });
-  });
-  $('#toggleEdit').addEventListener('click', function () {
-    var on = document.body.classList.toggle('editing');
-    this.classList.toggle('on', on);
-    this.textContent = on ? '✓ Fertig' : '✏️ Bearbeiten';
-  });
-
-  $('#addForm').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var f = e.target, name = f.name.value.trim();
-    if (!name) return;
-    op({ type: 'add', items: [{ name: name, note: f.note.value.trim(), tab: tab, group: f.group.value }] });
-    f.name.value = ''; f.note.value = ''; f.name.focus();
-  });
-  $('#removeChecked').addEventListener('click', function () {
-    var n = state.items.filter(function (i) { return i.checked; }).length;
-    if (!n || !confirm(n + ' erledigte Artikel endgültig löschen?')) return;
-    op({ type: 'removeChecked' });
-  });
-  $('#reset').addEventListener('click', function () {
-    if (!confirm('Wirklich alle Häkchen entfernen?')) return;
-    op({ type: 'uncheckAll' });
-  });
-
-  // ---------- Sync ----------
-  function setState(s) {
-    if (s.version < state.version) return;
-    state = { version: s.version, items: s.items };
-    render();
-  }
-  fetch('/api/state').then(function (r) { return r.json(); }).then(function (s) {
-    groups = s.groups; ai = s.ai; setState(s);
-  });
-  var es, dot = $('#dot');
-  function connect() {
-    es = new EventSource('/api/events');
-    es.onopen = function () { dot.className = 'dot on'; dot.title = 'Synchronisiert'; };
-    es.onmessage = function (e) { setState(JSON.parse(e.data)); };
-    es.onerror = function () { dot.className = 'dot off'; dot.title = 'Keine Verbindung – versuche erneut …'; };
-  }
-  connect();
-  document.addEventListener('visibilitychange', function () {
-    if (document.visibilityState === 'visible' && es.readyState === 2) connect();
-  });
-
-  // ---------- Rezept-Import ----------
-  var dlg = $('#importDlg'), result = null;
-  function msg(t, err) { var m = $('#impMsg'); m.innerHTML = t || ''; m.className = 'msg' + (err ? ' err' : ''); }
-  function busy(on) {
-    ['#impUrlBtn', '#impShotBtn', '#impUrl', '#knownSel'].forEach(function (s) { $(s).disabled = on; });
-    if (on) msg('<span class="spinner"></span>Rezept wird gelesen … das kann bis zu einer Minute dauern.');
-  }
-  function clearPreview() { $('#impSrc').classList.remove('picked'); result = null; $('#impPreview').innerHTML = ''; $('#impAdd').hidden = true; $('#impOpts').hidden = true; }
-  function resetDlg() { clearPreview(); $('#impUrl').value = ''; $('#knownSel').value = ''; msg(''); busy(false); }
-
-  // ---------- Bekannte Rezepte ----------
-  function loadKnown() {
-    var sel = $('#knownSel'), info = $('#knownInfo');
-    fetch('/api/recipes').then(function (r) { return r.json(); }).then(function (d) {
-      var html = '<option value="">– Rezept auswählen –</option>';
-      function grp(label, kind, list) {
-        if (!list || !list.length) return '';
-        return '<optgroup label="' + esc(label) + '">' + list.map(function (r) {
-          return '<option value="' + kind + '/' + esc(r.id) + '">' + esc(r.title) + '</option>';
-        }).join('') + '</optgroup>';
-      }
-      html += grp('Gemerkt', 'saved', d.saved) + grp('Mealie', 'mealie', d.mealie);
-      sel.innerHTML = html;
-      var none = !(d.saved && d.saved.length) && !(d.mealie && d.mealie.length);
-      info.hidden = !(none || d.mealieError);
-      info.textContent = d.mealieError || (none ? 'Noch keine bekannten Rezepte – importierte Rezepte lassen sich unten merken.' : '');
-    }).catch(function () { sel.innerHTML = '<option value="">Offline – keine Rezepte</option>'; });
-  }
-  $('#knownSel').addEventListener('change', function () {
-    var v = this.value;
-    if (!v) { clearPreview(); msg(''); return; }
-    var kind = v.split('/')[0];
-    clearPreview(); busy(true);
-    msg('<span class="spinner"></span>Rezept wird geladen …');
-    fetch('/api/recipes/' + v).then(function (r) {
-      return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || 'Fehler'); return j; });
-    }).then(function (r) {
-      busy(false);
-      showPreview(r, { kind: kind, id: v.split('/')[1] });
-      $('#impSrc').classList.add('picked');
-    }).catch(function (e) { busy(false); msg(e.message, true); });
-  });
-  $('#impForget').addEventListener('click', function () {
-    if (!result || !result.from || result.from.kind !== 'saved') return;
-    if (!confirm('„' + result.title + '“ aus den bekannten Rezepten entfernen?')) return;
-    fetch('/api/recipes/saved/' + result.from.id, { method: 'DELETE' }).then(function () {
-      resetDlg(); loadKnown(); msg('Rezept entfernt.');
-    });
-  });
-
-  $('#openImport').addEventListener('click', function () {
-    resetDlg(); loadKnown();
-    if (!ai) msg('Hinweis: Ohne KI-Anbindung funktionieren nur Links von Rezeptseiten mit Rezept-Daten (z. B. Chefkoch), kein Screenshot-Import.');
-    dlg.showModal();
-  });
-  $('#impCancel').addEventListener('click', function () { dlg.close(); });
-  $('#impX').addEventListener('click', function () { dlg.close(); });
-  dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); });
-
-  function runImport(body) {
-    busy(true); clearPreview(); $('#knownSel').value = '';
-    api('/api/import', body).then(function (r) {
-      busy(false);
-      showPreview(r, { kind: 'import', source: body.url || '' });
-    }).catch(function (e) { busy(false); msg(e.message, true); });
-  }
-
-  function showPreview(r, from) {
-      if (!r.items || !r.items.length) { msg('Keine Zutaten gefunden.', true); return; }
-      result = r; result.from = from;
-      msg('<b>' + esc(r.title || 'Rezept') + '</b><br>' + r.items.length + ' Zutaten – abwählen, was schon da ist:');
-      var opts = groups.lebensmittel.map(function (g) { return '<option>' + esc(g) + '</option>'; }).join('');
-      $('#impPreview').innerHTML = '<div class="group">' + r.items.map(function (it, n) {
-        return '<div class="row"><label class="item"><input type="checkbox" data-n="' + n + '"' + (it.pantry ? '' : ' checked') + '><span class="box">' + CHECK +
-          '</span><span class="txt">' + esc(it.name) + (it.note ? '<small>' + esc(it.note) + '</small>' : '') + '</span></label>' +
-          '<select data-g="' + n + '">' + opts + '</select></div>';
-      }).join('') + '</div>';
-      r.items.forEach(function (it, n) { var s = document.querySelector('[data-g="' + n + '"]'); s.value = groups.lebensmittel.indexOf(it.group) >= 0 ? it.group : 'Sonstiges'; });
-      $('#impAdd').hidden = false; updateAddBtn();
-      $('#impOpts').hidden = false;
-      $('#saveWrap').hidden = from.kind === 'saved';
-      $('#impSave').checked = from.kind === 'import';
-      $('#saveWrap').lastChild.textContent = from.kind === 'mealie' ? ' Auch lokal merken (mit meinen Abteilungen)' : ' Als bekanntes Rezept merken';
-      $('#impForget').hidden = from.kind !== 'saved';
-  }
-
-  $('#impUrlBtn').addEventListener('click', function () {
-    var u = $('#impUrl').value.trim();
-    if (!u) { $('#impUrl').focus(); return; }
-    if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
-    runImport({ url: u });
-  });
-  $('#impUrl').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('#impUrlBtn').click(); } });
-  $('#impShotBtn').addEventListener('click', function () { $('#impFile').click(); });
-  $('#impFile').addEventListener('change', function () {
-    var file = this.files && this.files[0]; this.value = '';
-    if (!file) return;
-    busy(true);
-    shrink(file).then(function (dataUrl) { runImport({ image: dataUrl }); })
-      .catch(function () { busy(false); msg('Bild konnte nicht geladen werden.', true); });
-  });
-
-  // Screenshot verkleinern, damit der Upload schnell geht
-  function shrink(file) {
-    return new Promise(function (resolve, reject) {
-      var img = new Image(), url = URL.createObjectURL(file);
-      img.onload = function () {
-        var max = 2000, s = Math.min(1, max / Math.max(img.width, img.height));
-        var c = document.createElement('canvas');
-        c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url);
-        resolve(c.toDataURL('image/jpeg', 0.85));
-      };
-      img.onerror = function () { URL.revokeObjectURL(url); reject(); };
-      img.src = url;
-    });
-  }
-
-  function updateAddBtn() {
-    var n = document.querySelectorAll('#impPreview input[data-n]:checked').length;
-    $('#impAdd').textContent = n ? n + ' hinzufügen' : 'Nichts ausgewählt';
-    $('#impAdd').disabled = !n;
-  }
-  $('#impPreview').addEventListener('change', updateAddBtn);
-
-  $('#impAdd').addEventListener('click', function () {
-    if (!result) return;
-    var title = result.title ? result.title.slice(0, 60) : '';
-    var items = [];
-    document.querySelectorAll('#impPreview input[data-n]').forEach(function (cb) {
-      if (!cb.checked) return;
-      var n = +cb.dataset.n, it = result.items[n];
-      items.push({
-        name: it.name, tab: 'lebensmittel',
-        group: document.querySelector('[data-g="' + n + '"]').value,
-        note: [it.note, title].filter(Boolean).join(' · ')
-      });
-    });
-    if (!items.length) { msg('Nichts ausgewählt.', true); return; }
-    if (result.title && ($('#impSave').checked || result.from.kind === 'saved')) {
-      // Auswahl und Abteilungen merken: abgewählte Zutaten gelten künftig als Vorrat
-      api('/api/recipes', {
-        title: result.title,
-        source: result.from.source || (result.from.kind === 'mealie' ? '' : result.source || ''),
-        items: result.items.map(function (it, n) {
-          return { name: it.name, note: it.note, group: document.querySelector('[data-g="' + n + '"]').value,
-                   pantry: !document.querySelector('#impPreview input[data-n="' + n + '"]').checked };
-        })
-      }).catch(function () {});
-    }
-    op({ type: 'add', items: items });
-    tab = 'lebensmittel'; render();
-    dlg.close();
-  });
-
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(function () {});
-
-  // ---------- Push-Benachrichtigungen ----------
-  var pushBtn = $('#pushBtn'), pushHint = $('#pushHint');
-  function keyBytes(b64) {
-    var s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((b64.length + 3) % 4)), out = new Uint8Array(s.length);
-    for (var i = 0; i < s.length; i++) out[i] = s.charCodeAt(i);
-    return out;
-  }
-  function showPush(on) {
-    pushBtn.hidden = false;
-    pushBtn.classList.toggle('on', on);
-    pushBtn.textContent = on ? '🔔 Benachrichtigungen aus' : '🔕 Benachrichtigungen an';
-    pushBtn.dataset.on = on ? '1' : '';
-  }
-  function sendSub(sub) {
-    return api('/api/push/subscribe', { subscription: sub.toJSON(), device: device });
-  }
-  if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) {
-    navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).then(function (sub) {
-      showPush(!!sub && Notification.permission === 'granted');
-      if (sub) sendSub(sub).catch(function () {});  // Server auf Stand halten
-    });
-    pushBtn.addEventListener('click', function () {
-      pushBtn.disabled = true;
-      navigator.serviceWorker.ready.then(function (reg) {
-        return reg.pushManager.getSubscription().then(function (sub) {
-          if (pushBtn.dataset.on) {
-            if (!sub) return false;
-            return api('/api/push/unsubscribe', { endpoint: sub.endpoint }).catch(function () {})
-              .then(function () { return sub.unsubscribe(); }).then(function () { return false; });
-          }
-          return Notification.requestPermission().then(function (perm) {
-            if (perm !== 'granted') throw new Error('Benachrichtigungen sind für diese Seite blockiert – in den Browser- bzw. App-Einstellungen erlauben.');
-            return sub || fetch('/api/push/key').then(function (r) { return r.json(); }).then(function (k) {
-              return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(k.key) });
-            });
-          }).then(function (s) { return sendSub(s).then(function () { return true; }); });
-        });
-      }).then(function (on) {
-        showPush(on); pushHint.hidden = !on;
-        pushHint.textContent = on ? 'Du bekommst eine Nachricht, wenn andere etwas hinzufügen, abhaken oder entfernen – gesammelt, sobald 30 Sekunden nichts mehr passiert.' : '';
-      }).catch(function (e) { pushHint.hidden = false; pushHint.textContent = e.message; })
-        .then(function () { pushBtn.disabled = false; });
-    });
-  } else if (/iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone) {
-    pushHint.hidden = false;
-    pushHint.textContent = 'Für Benachrichtigungen die Seite zum Home-Bildschirm hinzufügen und von dort öffnen.';
-  }
-})();
-</script>
+<script type="module" src="/app.js"></script>
 </body>
 </html>

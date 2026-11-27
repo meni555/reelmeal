@@ -8,6 +8,9 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import webpush from 'web-push';
+import { GROUPS, OLD_GROUPS, PANTRY_RE, classify, keywordGroup, nameKey } from './public/shared/groups.js';
+import { mergeNotes, scaleNote, addLabel } from './public/shared/qty.js';
+import { normalize, applyOp, clean } from './public/shared/ops.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -26,24 +29,37 @@ const PUSH_DELAY = Number(process.env.PUSH_DELAY_SECONDS || 30) * 1000;
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:einkauf@example.com';
 const AI = OLLAMA_URL ? `Ollama (${OLLAMA_MODEL})` : anthropic ? `Claude (${MODEL})` : null;
 
-export const GROUPS = {
-  lebensmittel: ['Obst & Gemüse', 'Kühlregal', 'Fleisch & Fisch', 'Brot', 'Vorrat & Getränke', 'Tiefkühl', 'Gewürze', 'Sonstiges'],
-  haushalt: ['Mitnehmen', 'Haushalt & Putzen', 'Drogerie', 'Sonstiges']
-};
-
 // ---------- Speicher ----------
-let state = { version: 0, items: [] };
+let state = normalize({});
 
 function newId() { return crypto.randomBytes(6).toString('hex'); }
+const ctx = () => ({ now: Date.now(), newId });
+
+// Alte Abteilungen auf die neue Feinaufteilung umstellen
+function migrateGroup(tab, group, name) {
+  if (GROUPS[tab]?.includes(group)) return group;
+  if (Object.hasOwn(OLD_GROUPS, group)) return keywordGroup(name, tab) || OLD_GROUPS[group] || 'Nudeln, Reis & Konserven';
+  return keywordGroup(name, tab) || 'Sonstiges';
+}
 
 async function loadState() {
+  let fresh = false;
   try {
     state = JSON.parse(await fs.readFile(DATA_FILE, 'utf8'));
   } catch {
     const seed = JSON.parse(await fs.readFile(path.join(__dirname, 'seed.json'), 'utf8'));
     state = { version: 1, items: seed.map(([tab, group, name, note]) => ({ id: newId(), tab, group, name, note: note || '', checked: false })) };
-    await saveState();
+    fresh = true;
   }
+  normalize(state);
+  let migrated = fresh;
+  for (const it of state.items) {
+    const g = migrateGroup(it.tab, it.group, it.name);
+    if (g !== it.group) { it.group = g; migrated = true; }
+    const k = nameKey(it.name);
+    if (!state.history[k]) { state.history[k] = { name: it.name, tab: it.tab, group: it.group, count: 1, last: Date.now() }; migrated = true; }
+  }
+  if (migrated) { state.version++; await saveState(); }
 }
 
 let saving = Promise.resolve();
@@ -64,33 +80,6 @@ function broadcast() {
   for (const res of clients) res.write(msg);
 }
 setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 25000);
-
-function clean(s, max = 120) { return String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, max); }
-function validTab(t) { return Object.hasOwn(GROUPS, t) ? t : 'lebensmittel'; }
-function validGroup(tab, g) { return GROUPS[tab].includes(g) ? g : 'Sonstiges'; }
-
-function applyOp(op) {
-  const find = id => state.items.find(i => i.id === id);
-  switch (op.type) {
-    case 'toggle': { const it = find(op.id); if (!it) return false; it.checked = !!op.checked; return true; }
-    case 'add': {
-      const list = Array.isArray(op.items) ? op.items.slice(0, 100) : [];
-      let n = 0;
-      for (const raw of list) {
-        const name = clean(raw.name);
-        if (!name) continue;
-        const tab = validTab(raw.tab);
-        state.items.push({ id: newId(), tab, group: validGroup(tab, raw.group), name, note: clean(raw.note, 200), checked: false });
-        n++;
-      }
-      return n > 0;
-    }
-    case 'delete': { const before = state.items.length; state.items = state.items.filter(i => i.id !== op.id); return state.items.length !== before; }
-    case 'removeChecked': { const before = state.items.length; state.items = state.items.filter(i => !i.checked); return state.items.length !== before; }
-    case 'uncheckAll': { state.items.forEach(i => { i.checked = false; }); return true; }
-    default: return false;
-  }
-}
 
 // ---------- Rezept-Import ----------
 const ITEM_SCHEMA = {
@@ -123,11 +112,11 @@ Ordne jede Zutat der passenden Supermarkt-Abteilung zu.
 Wenn auf dem Bild oder im Text kein Rezept zu erkennen ist, gib eine leere items-Liste zurück.`;
 
 // content: Liste aus {type:'text', text} und {type:'image', source:{data}}
-async function askAI(content) {
-  return OLLAMA_URL ? askOllama(content) : askClaude(content);
+async function askAI(content, schema = ITEM_SCHEMA, system = SYSTEM) {
+  return OLLAMA_URL ? askOllama(content, schema, system) : askClaude(content, schema, system);
 }
 
-async function askOllama(content) {
+async function askOllama(content, schema, system) {
   const text = content.filter(c => c.type === 'text').map(c => c.text).join('\n\n');
   const images = content.filter(c => c.type === 'image').map(c => c.source.data);
   let res;
@@ -140,10 +129,10 @@ async function askOllama(content) {
         model: OLLAMA_MODEL,
         stream: false,
         think: false,
-        format: ITEM_SCHEMA,
+        format: schema,
         options: { temperature: 0, num_ctx: Number(process.env.OLLAMA_NUM_CTX || 8192) },
         messages: [
-          { role: 'system', content: SYSTEM },
+          { role: 'system', content: system },
           { role: 'user', content: text, ...(images.length ? { images } : {}) }
         ]
       })
@@ -156,14 +145,14 @@ async function askOllama(content) {
   try { return JSON.parse(body.message?.content || ''); } catch { throw new Error('Die KI hat keine gültige Antwort geliefert.'); }
 }
 
-async function askClaude(content) {
+async function askClaude(content, schema, system) {
   const msg = await anthropic.beta.messages.create({
     model: MODEL,
     max_tokens: 16000,
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
-    output_config: { effort: 'low', format: { type: 'json_schema', schema: ITEM_SCHEMA } },
-    system: SYSTEM,
+    output_config: { effort: 'low', format: { type: 'json_schema', schema } },
+    system,
     messages: [{ role: 'user', content }]
   });
   if (msg.stop_reason === 'refusal') throw new Error('Die KI hat die Anfrage abgelehnt.');
@@ -215,7 +204,12 @@ function findRecipeJsonLd(html) {
   };
   while ((m = re.exec(html))) { try { walk(JSON.parse(m[1])); } catch {} }
   const r = out.find(x => Array.isArray(x.recipeIngredient) && x.recipeIngredient.length);
-  return r ? { title: clean(r.name, 200), ingredients: r.recipeIngredient.map(s => clean(s, 200)).filter(Boolean) } : null;
+  return r ? { title: clean(r.name, 200), servings: parseServings(r.recipeYield), ingredients: r.recipeIngredient.map(s => clean(s, 200)).filter(Boolean) } : null;
+}
+
+function parseServings(y) {
+  const m = /\d+/.exec(Array.isArray(y) ? y.join(' ') : String(y ?? ''));
+  return m ? Number(m[0]) : null;
 }
 
 function htmlToText(html) {
@@ -230,7 +224,6 @@ function htmlToText(html) {
 // Einfache Zerlegung "300 g Mehl" -> Name "Mehl", Notiz "300 g" (nur ohne KI)
 const UNIT = '(?:kg|g|mg|l|ml|cl|dl|EL|TL|Msp\\.?|Pck\\.?|Päckchen|Prise[n]?|Stück|Stk\\.?|Dose[n]?|Bund|Zehe(?:\\(n\\)|n)?|Becher|Tasse[n]?|Scheibe(?:\\(n\\)|n)?|Handvoll|Glas|Flasche[n]?|Packung(?:en)?|cm)';
 const QTY_RE = new RegExp(`^((?:ca\\.\\s*)?[\\d½¼¾⅓⅔.,/\\s–-]+\\s*(?:${UNIT}\\b\\.?)?)\\s*(.+)$`, 'i');
-const PANTRY_RE = /^(salz|pfeffer|öl|olivenöl|wasser|zucker|mehl)\b/i;
 function splitIngredient(s) {
   const m = QTY_RE.exec(s);
   const name = (m ? m[2] : s)
@@ -239,50 +232,38 @@ function splitIngredient(s) {
   return { name: name.charAt(0).toUpperCase() + name.slice(1), note: m ? m[1].trim() : '', group: 'Sonstiges', pantry: PANTRY_RE.test(name) };
 }
 
-// Abteilung per Stichwort (zuverlässiger als kleine lokale Modelle)
-const GROUP_WORDS = [
-  ['Vorrat & Getränke', /(brühe|fond|kokosmilch|dosen|passiert|tomatenmark|currypaste|apfelmus|linsen|kichererbse|weiße bohnen|kidneybohnen|sojasauce|essig)/i],
-  ['Gewürze', /(\bsalz\b|^salz|pfeffer|paprikapulver|curry(?!paste)|kurkuma|kreuzkümmel|kümmel|zimt|muskat|chiliflocken|oregano|thymian getr|garam masala|lorbeer|nelke|vanill|backpulver|natron|gewürz)/i],
-  ['Fleisch & Fisch', /(fleisch|hack|huhn|hähnchen|pute|rind|schwein|speck|schinken|wurst|salami|lachs|thunfisch|fisch|garnele|shrimp|bacon|chorizo|lamm)/i],
-  ['Kühlregal', /(milch(?!reis)|sahne|schmand|crème|creme fra|joghurt|quark|butter|käse|parmesan|mozzarella|feta|halloumi|ricotta|frischkäse|\bei(er)?\b|\bei\(er\)|tofu|gnocchi|blätterteig|hefe)/i],
-  ['Obst & Gemüse', /(kürbis|zwiebel|knoblauch|ingwer|tomate(?!nmark)|paprika(?!pulver)|karotte|möhre|kartoffel|spinat|salat|gurke|zucchini|aubergine|brokkoli|blumenkohl|kohl|lauch|porree|sellerie|pilz|champignon|apfel|äpfel|banane|zitrone|limette|orange|beere|petersilie|koriander|basilikum|schnittlauch|minze|dill|frühlingszwiebel|chili(?!flocken)|avocado|mais(?!stärke)|erbse(?!n.*dose)|bohne(?!n.*dose)|rucola|fenchel|rote bete|süßkartoffel|obst|gemüse)/i],
-  ['Brot', /(brot|brötchen|semmel|toast|baguette|wrap|tortilla|fladenbrot|pita)/i],
-  ['Tiefkühl', /(tiefkühl|\btk\b|gefroren)/i],
-  ['Vorrat & Getränke', /(linsen|reis|nudel|pasta|spaghetti|mehl|zucker|öl|essig|brühe|fond|kokosmilch|dose|passiert|tomatenmark|kichererbse|bohnen|senf|ketchup|sojasauce|currypaste|honig|sirup|nüsse|mandel|haferflocken|stärke|wein|saft|kaffee|tee|couscous|bulgur|quinoa|polenta|sauce)/i]
-];
-function groupFor(name) { const hit = GROUP_WORDS.find(([, re]) => re.test(name)); return hit ? hit[0] : null; }
-
+// trustModel: Abteilung/Vorrat aus der Quelle übernehmen, wenn Stichworte nichts finden (Claude, gespeicherte Rezepte)
 function tidy(result, trustModel) {
   const items = (Array.isArray(result?.items) ? result.items : []).map(it => {
     const name = clean(it.name);
     return {
       name,
       note: clean(it.note, 200),
-      group: groupFor(name) || (trustModel && GROUPS.lebensmittel.includes(it.group) ? it.group : 'Sonstiges'),
-      pantry: trustModel ? !!it.pantry : PANTRY_RE.test(name) || /^(salz|pfeffer|wasser)$/i.test(name)
+      group: classify(name, state.history) || (trustModel && GROUPS.lebensmittel.includes(it.group) ? it.group : 'Sonstiges'),
+      pantry: trustModel ? !!it.pantry : PANTRY_RE.test(name)
     };
   }).filter(it => it.name);
-  // gleiche Zutaten zusammenfassen ("300 g + 275 g")
+  // gleiche Zutaten zusammenfassen und Mengen addieren
   const merged = new Map();
   for (const it of items) {
-    const key = it.name.toLowerCase();
-    const prev = merged.get(key);
-    if (!prev) merged.set(key, it);
-    else if (it.note) prev.note = prev.note ? `${prev.note} + ${it.note}` : it.note;
+    const prev = merged.get(nameKey(it.name));
+    if (!prev) merged.set(nameKey(it.name), it);
+    else prev.note = mergeNotes(prev.note, it.note);
   }
-  return { title: clean(result?.title, 200), items: [...merged.values()] };
+  const servings = Number(result?.servings);
+  return { title: clean(result?.title, 200), servings: servings > 0 && servings < 100 ? servings : null, items: [...merged.values()] };
 }
 
 async function importFromUrl(url) {
   const html = await fetchPage(url);
   const ld = findRecipeJsonLd(html);
   // Strukturierte Rezeptdaten direkt auswerten; nur Claude ist dabei besser als die Regeln
-  if (ld && !anthropic) return tidy({ title: ld.title, items: ld.ingredients.map(splitIngredient) }, false);
+  if (ld && !anthropic) return tidy({ title: ld.title, servings: ld.servings, items: ld.ingredients.map(splitIngredient) }, false);
   if (!AI) throw new Error('Kein Rezept auf der Seite gefunden (für andere Seiten wird eine KI-Anbindung benötigt).');
   const source = ld
     ? `Rezept "${ld.title}" – Zutaten:\n${ld.ingredients.join('\n')}`
     : `Text einer Rezeptseite (${url}):\n\n${htmlToText(html).slice(0, OLLAMA_URL ? 15000 : 60000)}`;
-  return tidy(await askAI([{ type: 'text', text: source }]), !OLLAMA_URL);
+  return { ...tidy(await askAI([{ type: 'text', text: source }]), !OLLAMA_URL), servings: ld?.servings || null };
 }
 
 async function importFromImage(dataUrl) {
@@ -299,6 +280,12 @@ async function importFromImage(dataUrl) {
 let recipes = [];
 async function loadRecipes() {
   try { recipes = JSON.parse(await fs.readFile(RECIPES_FILE, 'utf8')); } catch { recipes = []; }
+  let changed = false;
+  for (const r of recipes) for (const it of r.items) {
+    const g = migrateGroup('lebensmittel', it.group, it.name);
+    if (g !== it.group) { it.group = g; changed = true; }
+  }
+  if (changed) await saveRecipes();
 }
 let savingRecipes = Promise.resolve();
 function saveRecipes() {
@@ -313,9 +300,10 @@ function storeRecipe(body) {
   const r = tidy(body, true);
   if (!r.title || !r.items.length) throw Object.assign(new Error('Rezept braucht Titel und Zutaten.'), { status: 400 });
   const source = /^https?:\/\//i.test(body.source || '') ? clean(body.source, 500) : '';
+  const servings = Number(body.servings) > 0 ? Math.round(Number(body.servings)) : null;
   const existing = recipes.find(x => x.title.toLowerCase() === r.title.toLowerCase());
-  if (existing) Object.assign(existing, { items: r.items, source });
-  else recipes.push({ id: newId(), title: r.title, source, items: r.items });
+  if (existing) Object.assign(existing, { items: r.items, source, servings: servings || existing.servings || null });
+  else recipes.push({ id: newId(), title: r.title, source, servings, items: r.items });
   recipes.sort((a, b) => a.title.localeCompare(b.title, 'de'));
   return saveRecipes();
 }
@@ -356,7 +344,8 @@ async function mealieRecipe(slug) {
     const text = clean(ing.originalText || ing.display || ing.note, 300);
     return text ? splitIngredient(text) : null;
   }).filter(Boolean);
-  return { ...tidy({ title: r.name, items }, false), source: `mealie:${slug}` };
+  const servings = Number(r.recipeServings) || Number(r.recipeYieldQuantity) || parseServings(r.recipeYield);
+  return { ...tidy({ title: r.name, servings, items }, false), source: `mealie:${slug}` };
 }
 
 // ---------- Push-Benachrichtigungen ----------
@@ -378,7 +367,11 @@ function savePush() {
 }
 function validDevice(d) { return typeof d === 'string' && /^[\w-]{8,64}$/.test(d) ? d : 'unbekannt'; }
 
-const snapshot = () => new Map(state.items.map(i => [i.id, { name: i.name, checked: i.checked }]));
+const snapshot = () => new Map([
+  ...state.items.map(i => [i.id, { name: i.name, checked: i.checked }]),
+  ...Object.entries(state.plan).map(([d, p]) => ['plan:' + d, { name: p.title, plan: true }])
+]);
+const dayLabel = d => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
 let batch = null; // { start: Map, actors: Map<id, Set<device>>, timer }
 function recordChange(before, device) {
   const after = snapshot();
@@ -403,20 +396,32 @@ async function flushPush() {
   const changes = [];
   for (const [id, devices] of b.actors) {
     const a = b.start.get(id), z = end.get(id);
+    if (id.startsWith('plan:')) {
+      if (z && (!a || a.name !== z.name)) changes.push({ kind: 'plan', name: `${dayLabel(id.slice(5))} ${z.name}`, devices });
+      continue;
+    }
     const kind = !a && z ? 'add' : a && !z ? 'del' : a && z && !a.checked && z.checked ? 'check' : a && z && a.checked && !z.checked ? 'uncheck' : null;
     if (kind) changes.push({ kind, name: (z || a).name, devices });
   }
   if (!changes.length) return;
-  const LABEL = { add: '➕ Neu', check: '✔️ Abgehakt', uncheck: '↩️ Wieder offen', del: '🗑️ Entfernt' };
+  const LABEL = { add: '➕', check: '✔️', uncheck: '↩️', del: '🗑️', plan: '📅' };
+  const who = d => state.devices[d] || 'Jemand';
   const gone = [];
   await Promise.all(push.subs.map(async sub => {
     // Wer alles selbst geändert hat, bekommt keine Nachricht
     const mine = changes.filter(c => [...c.devices].some(d => d !== sub.device));
     if (!mine.length) return;
-    const lines = Object.keys(LABEL).map(k => {
-      const names = mine.filter(c => c.kind === k).map(c => c.name);
-      return names.length ? `${LABEL[k]}: ${listNames(names)}` : null;
-    }).filter(Boolean);
+    // nach Person gruppieren: "Kim: ➕ Milch, Eier · ✔️ Brot"
+    const byWho = new Map();
+    for (const c of mine) {
+      const name = who([...c.devices].find(d => d !== sub.device));
+      if (!byWho.has(name)) byWho.set(name, []);
+      byWho.get(name).push(c);
+    }
+    const lines = [...byWho].map(([name, cs]) => `${name}: ` + Object.keys(LABEL).map(k => {
+      const names = cs.filter(c => c.kind === k).map(c => c.name);
+      return names.length ? `${LABEL[k]} ${listNames(names)}` : null;
+    }).filter(Boolean).join(' · '));
     try {
       await webpush.sendNotification(sub.subscription, JSON.stringify({ title: 'Einkaufsliste geändert', body: lines.join('\n') }), { TTL: 6 * 3600, urgency: 'normal' });
     } catch (e) {
@@ -425,6 +430,96 @@ async function flushPush() {
     }
   }));
   if (gone.length) { push.subs = push.subs.filter(s => !gone.includes(s.subscription.endpoint)); await savePush(); }
+}
+
+// ---------- Essensplan ----------
+async function loadRecipe(ref) {
+  if (ref.kind === 'mealie') {
+    if (!MEALIE_URL) throw new Error('Mealie ist nicht eingerichtet.');
+    return mealieRecipe(ref.id);
+  }
+  const r = recipes.find(x => x.id === ref.id);
+  if (!r) throw new Error('Rezept wurde gelöscht.');
+  return r;
+}
+
+// Zutaten aller gewählten Tage: auf Portionen umrechnen, über Rezepte hinweg addieren
+async function planIngredients(dates) {
+  const out = new Map(), meals = [];
+  for (const d of [...new Set(dates)].sort()) {
+    const p = state.plan[d];
+    if (!p?.recipe) continue;
+    try {
+      const r = await loadRecipe(p.recipe);
+      const factor = r.servings ? p.servings / r.servings : 1;
+      for (const it of r.items) {
+        const k = nameKey(it.name);
+        const note = addLabel(scaleNote(it.note, factor), p.title);
+        const prev = out.get(k);
+        if (prev) { prev.note = mergeNotes(prev.note, note); prev.pantry = prev.pantry && !!it.pantry; continue; }
+        const h = state.history[k];
+        const group = (h && h.tab === 'lebensmittel' && GROUPS.lebensmittel.includes(h.group) && h.group) || (GROUPS.lebensmittel.includes(it.group) && it.group) || 'Sonstiges';
+        out.set(k, { name: it.name, note, group, pantry: !!it.pantry });
+      }
+      meals.push({ date: d, title: p.title, servings: p.servings, base: r.servings || null });
+    } catch (e) {
+      meals.push({ date: d, title: p.title, error: e.message });
+    }
+  }
+  const items = [...out.values()].map(it => ({
+    ...it,
+    onList: state.items.some(i => !i.checked && i.tab === 'lebensmittel' && nameKey(i.name) === nameKey(it.name))
+  }));
+  return { items, meals };
+}
+
+const SUGGEST_SYSTEM = `Du planst abwechslungsreiche Hauptmahlzeiten für eine Woche (Deutsch).
+Wähle für jedes Datum genau ein Rezept aus der Liste. Kein Rezept doppelt.
+Achte auf Abwechslung (nicht zweimal hintereinander Nudeln, Suppe o. ä.) und vermeide die zuletzt gegessenen Gerichte.`;
+
+async function suggestPlan(dates) {
+  const candidates = recipes.map(r => ({ key: `saved/${r.id}`, title: r.title }));
+  if (MEALIE_URL) {
+    try {
+      const known = new Set(candidates.map(c => c.title.toLowerCase()));
+      for (const m of await mealieList()) if (!known.has(m.title.toLowerCase())) candidates.push({ key: `mealie/${m.id}`, title: m.title });
+    } catch {}
+  }
+  if (!candidates.length) throw Object.assign(new Error('Noch keine bekannten Rezepte – erst Rezepte merken oder Mealie anbinden.'), { status: 400 });
+  const recent = Object.entries(state.plan)
+    .filter(([d]) => d >= new Date(Date.now() - 21 * 864e5).toISOString().slice(0, 10))
+    .map(([, p]) => p.title.toLowerCase());
+  let picks = [];
+  if (AI && candidates.length > 1) {
+    const schema = {
+      type: 'object',
+      properties: { days: { type: 'array', items: {
+        type: 'object',
+        properties: { date: { type: 'string', enum: dates }, recipe: { type: 'string', enum: candidates.map(c => c.key) } },
+        required: ['date', 'recipe'], additionalProperties: false
+      } } },
+      required: ['days'], additionalProperties: false
+    };
+    const text = `Daten: ${dates.join(', ')}\n\nRezepte (Schlüssel: Titel):\n${candidates.map(c => `${c.key}: ${c.title}`).join('\n')}\n\nZuletzt gegessen: ${recent.join(', ') || 'nichts'}`;
+    try { picks = (await askAI([{ type: 'text', text }], schema, SUGGEST_SYSTEM)).days || []; } catch (e) { console.error('Wochenvorschlag per KI fehlgeschlagen:', e.message); }
+  }
+  // prüfen, Doppelte entfernen, Lücken zufällig füllen (bevorzugt nicht kürzlich Gegessenes)
+  const used = new Set(), result = {};
+  for (const p of picks) {
+    if (!dates.includes(p.date) || result[p.date] || used.has(p.recipe)) continue;
+    const c = candidates.find(x => x.key === p.recipe);
+    if (c) { result[p.date] = c; used.add(c.key); }
+  }
+  const pool = candidates.filter(c => !used.has(c.key)).sort(() => Math.random() - 0.5)
+    .sort((a, b) => recent.includes(a.title.toLowerCase()) - recent.includes(b.title.toLowerCase()));
+  for (const d of dates) if (!result[d] && pool.length) result[d] = pool.shift();
+  return {
+    byAI: picks.length > 0,
+    days: dates.filter(d => result[d]).map(d => {
+      const [kind, id] = result[d].key.split('/');
+      return { date: d, title: result[d].title, recipe: { kind, id } };
+    })
+  };
 }
 
 // ---------- HTTP ----------
@@ -442,6 +537,11 @@ function json(res, status, obj) {
 // Feste Liste statt Verzeichnis-Auslieferung – kein Pfad-Traversal möglich.
 const STATIC = {
   '/sw.js': ['text/javascript; charset=utf-8', 'no-cache'],
+  '/app.js': ['text/javascript; charset=utf-8', 'no-cache'],
+  '/app.css': ['text/css; charset=utf-8', 'no-cache'],
+  '/shared/groups.js': ['text/javascript; charset=utf-8', 'no-cache'],
+  '/shared/qty.js': ['text/javascript; charset=utf-8', 'no-cache'],
+  '/shared/ops.js': ['text/javascript; charset=utf-8', 'no-cache'],
   '/manifest.webmanifest': ['application/manifest+json; charset=utf-8', 'no-cache'],
   '/icon.svg': ['image/svg+xml', 'public, max-age=86400'],
   '/icon-192.png': ['image/png', 'public, max-age=86400'],
@@ -461,7 +561,15 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': type, 'cache-control': cache });
       return res.end(await fs.readFile(path.join(__dirname, 'public', url.pathname.slice(1))));
     }
-    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!AI });
+    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!AI, mealie: !!MEALIE_URL });
+    if (req.method === 'POST' && url.pathname === '/api/plan/ingredients') {
+      const { dates } = await readBody(req, 10_000);
+      return json(res, 200, await planIngredients(Array.isArray(dates) ? dates.slice(0, 31) : []));
+    }
+    if (req.method === 'POST' && url.pathname === '/api/plan/suggest') {
+      const { dates } = await readBody(req, 10_000);
+      return json(res, 200, await suggestPlan(Array.isArray(dates) ? dates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 14) : []));
+    }
     if (req.method === 'GET' && url.pathname === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
       res.write(`data: ${JSON.stringify(state)}\n\n`);
@@ -472,7 +580,9 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/op') {
       const op = await readBody(req, 100_000);
       const before = snapshot();
-      if (applyOp(op)) { state.version++; await saveState(); broadcast(); recordChange(before, validDevice(op.device)); }
+      const changed = applyOp(state, op, ctx());
+      if (changed || op.opId) { state.version++; await saveState(); broadcast(); }
+      if (changed) recordChange(before, validDevice(op.device));
       return json(res, 200, { version: state.version });
     }
     if (req.method === 'GET' && url.pathname === '/api/push/key') return json(res, 200, { key: push.vapid.publicKey });
