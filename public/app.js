@@ -517,6 +517,137 @@ $('#impAdd').addEventListener('click', () => {
   dlg.close();
 });
 
+// ---------- Spracheingabe ----------
+// Erkennung im Browser (Web Speech API), Zerlegen in Artikel auf dem Server, dann Bestätigung durch den Nutzer.
+const voiceDlg = $('#voiceDlg'), voiceText = $('#voiceText');
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const ANDROID = /Android/i.test(navigator.userAgent); // Chrome/Android doppelt Ergebnisse im Dauer-Modus → einzeln neu starten
+let rec = null, listening = false, recBase = '', voiceItems = [];
+const vmsg = (t, err) => { const m = $('#voiceMsg'); m.innerHTML = t || ''; m.className = 'msg' + (err ? ' err' : ''); };
+const tabLabel = { lebensmittel: 'Lebensmittel', haushalt: 'Haushalt' };
+const groupOptions = Object.keys(GROUPS).map(t => `<optgroup label="${tabLabel[t]}">` + GROUPS[t].map(g => `<option value="${t}|${esc(g)}">${esc(g)}</option>`).join('') + '</optgroup>').join('');
+
+function voiceStage(stage) { // input | busy | confirm
+  $('#voiceSrc').classList.toggle('done', stage === 'confirm');
+  $('#voiceGo').hidden = stage === 'confirm';
+  $('#voiceAdd').hidden = $('#voiceBack').hidden = stage !== 'confirm';
+  $('#voiceGo').disabled = stage === 'busy' || !voiceText.value.trim();
+  $('#micBtn').disabled = stage === 'busy';
+  if (stage !== 'confirm') $('#voicePreview').innerHTML = '';
+}
+function setListening(on) {
+  listening = on;
+  $('#micBtn').classList.toggle('rec', on);
+  $('#micLabel').textContent = on ? 'Ich höre zu … tippen zum Beenden' : voiceText.value.trim() ? 'Weiter sprechen' : 'Tippen und sprechen';
+}
+function startListening() {
+  vmsg('');
+  recBase = voiceText.value.trim() ? voiceText.value.trim() + ', ' : '';
+  rec = new SR();
+  rec.lang = 'de-DE'; rec.interimResults = true; rec.continuous = !ANDROID; rec.maxAlternatives = 1;
+  rec.onresult = e => {
+    let fin = '', interim = '';
+    for (let i = 0; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript;
+      if (e.results[i].isFinal) fin += t + ' '; else interim += t;
+    }
+    voiceText.value = (recBase + fin + interim).trim();
+    $('#voiceGo').disabled = !voiceText.value.trim();
+  };
+  rec.onerror = e => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return;
+    setListening(false);
+    vmsg(e.error === 'not-allowed' || e.error === 'service-not-allowed'
+      ? 'Kein Zugriff aufs Mikrofon. Erlaube es in den Browser-/App-Einstellungen – oder tippe den Text ein.'
+      : e.error === 'network' ? 'Spracherkennung braucht eine Internetverbindung.' : `Spracherkennung fehlgeschlagen (${esc(e.error)}).`, true);
+  };
+  rec.onend = () => {
+    if (!listening) return;
+    // Pause oder Android-Einzelmodus: weiter zuhören, bis der Nutzer beendet
+    recBase = voiceText.value.trim() ? voiceText.value.trim() + ', ' : '';
+    try { rec.start(); } catch { setListening(false); }
+  };
+  try { rec.start(); setListening(true); vibrate(); }
+  catch { vmsg('Spracherkennung konnte nicht gestartet werden.', true); }
+}
+function stopListening(thenRecognize) {
+  if (!rec) return;
+  setListening(false);
+  try { rec.stop(); } catch {}
+  if (thenRecognize && voiceText.value.trim()) setTimeout(recognizeVoice, 350); // letztes Ergebnis abwarten
+}
+$('#openVoice').addEventListener('click', () => {
+  voiceText.value = ''; voiceItems = []; vmsg(''); voiceStage('input'); setListening(false);
+  $('#micBtn').hidden = !SR;
+  $('#micHint').textContent = SR
+    ? 'z. B. „zwei Liter Milch, 500 Gramm Hack und Spülmittel“'
+    : 'Dein Browser hat keine eingebaute Spracherkennung. Tippe ins Feld und nutze das 🎤 deiner Handy-Tastatur.';
+  voiceDlg.showModal();
+  if (SR) startListening(); else voiceText.focus();
+});
+voiceDlg.addEventListener('close', () => { if (listening) stopListening(false); });
+$('#micBtn').addEventListener('click', () => (listening ? stopListening(true) : startListening()));
+voiceText.addEventListener('input', () => { $('#voiceGo').disabled = !voiceText.value.trim(); });
+$('#voiceGo').addEventListener('click', () => { if (listening) stopListening(true); else recognizeVoice(); });
+$('#voiceBack').addEventListener('click', () => { voiceStage('input'); vmsg(''); setListening(false); });
+
+async function recognizeVoice() {
+  const text = voiceText.value.trim();
+  if (!text || !voiceDlg.open) return;
+  voiceStage('busy');
+  vmsg(`<span class="spinner"></span>Artikel werden erkannt …`);
+  try {
+    const r = await api('/api/voice', { text });
+    voiceItems = r.items || [];
+    if (!voiceItems.length) { voiceStage('input'); return vmsg('Keine Artikel erkannt – sag es nochmal oder korrigiere den Text.', true); }
+    showVoicePreview(text);
+  } catch (e) {
+    voiceStage('input');
+    vmsg(navigator.onLine ? esc(e.message) : 'Offline – zum Erkennen wird eine Verbindung gebraucht.', true);
+  }
+}
+function showVoicePreview(text) {
+  voiceStage('confirm');
+  vmsg(`„${esc(text)}“<br><b>${voiceItems.length} Artikel erkannt</b> – prüfen, korrigieren, dann hinzufügen:`);
+  $('#voicePreview').innerHTML = '<div class="group">' + voiceItems.map((it, n) => {
+    const open = state.items.find(i => !i.checked && i.tab === it.tab && nameKey(i.name) === nameKey(it.name));
+    return `<div class="row" data-v="${n}"><label class="cb"><input type="checkbox" checked aria-label="${esc(it.name)} übernehmen"></label>` +
+      `<div class="fields"><input type="text" class="vname" value="${esc(it.name)}" maxlength="120" aria-label="Name">` +
+      `<input type="text" class="vnote" value="${esc(it.note)}" maxlength="200" placeholder="Menge" aria-label="Menge">` +
+      `<select class="vgroup" aria-label="Abteilung">${groupOptions}</select></div>` +
+      `<span class="off">${esc(it.name)}</span>` +
+      (open ? `<small>steht schon drauf – Menge wird ergänzt</small>` : '') + '</div>';
+  }).join('') + '</div>';
+  voiceItems.forEach((it, n) => { $(`[data-v="${n}"] .vgroup`).value = `${it.tab}|${it.group}`; });
+  updateVoiceAdd();
+}
+function updateVoiceAdd() {
+  const n = $$('#voicePreview input[type=checkbox]:checked').length;
+  $('#voiceAdd').textContent = n ? `${n} hinzufügen` : 'Nichts ausgewählt';
+  $('#voiceAdd').disabled = !n;
+}
+$('#voicePreview').addEventListener('change', updateVoiceAdd);
+$('#voiceAdd').addEventListener('click', () => {
+  const items = [];
+  $$('#voicePreview .row').forEach(row => {
+    if (!row.querySelector('input[type=checkbox]').checked) return;
+    const name = row.querySelector('.vname').value.trim();
+    if (!name) return;
+    const [t, group] = row.querySelector('.vgroup').value.split('|');
+    items.push({ id: rid(), name: state.history[nameKey(name)]?.name || name, note: row.querySelector('.vnote').value.trim(), tab: t, group });
+  });
+  if (!items.length) return vmsg('Nichts ausgewählt.', true);
+  const merged = items.filter(it => state.items.some(i => !i.checked && i.tab === it.tab && nameKey(i.name) === nameKey(it.name))).length;
+  commit({ type: 'add', items });
+  toast(`${items.length} Artikel hinzugefügt${merged ? ` (${merged} ergänzt)` : ''}`,
+    merged ? null : () => items.forEach(i => commit({ type: 'delete', id: i.id })));
+  // in den Tab wechseln, in dem die meisten gelandet sind
+  const target = items.filter(i => i.tab === 'haushalt').length > items.length / 2 ? 'haushalt' : 'lebensmittel';
+  if (tab !== target) { tab = target; store.set('tab', tab); }
+  render();
+  voiceDlg.close();
+});
+
 // ---------- Essensplan ----------
 const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 function weekDates(offset) {

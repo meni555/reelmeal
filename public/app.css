@@ -92,7 +92,7 @@ input[type=text], input[type=url], select {
   font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
   padding: 10px; min-height: 44px; min-width: 0; width: 100%; max-width: 100%;
 }
-form.add .name { flex: 1 1 calc(100% - 56px); }
+form.add .name { flex: 1 1 calc(100% - 112px); }
 form.add .btn { flex: 0 0 48px; padding: 0; font-size: 1.3rem; }
 form.add .note, form.add select { flex: 1 1 calc(50% - 4px); }
 .sugg { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
@@ -188,15 +188,35 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .preview .row select { margin: 0 12px 0 50px; width: auto; flex: 0 1 auto; min-height: 36px; padding: 4px 8px; font-size: 16px; }
 .preview .row.nosel { padding-bottom: 0; }
 .preview input:checked ~ .txt { text-decoration: none; color: var(--text); }
-.preview .row:has(input:checked) { background: none; }
-.preview .row:has(input:not(:checked)) { opacity: .5; }
-.preview .row:has(input:not(:checked)) select { display: none; }
+.preview .row:has(input[type=checkbox]:checked) { background: none; }
+.preview .row:has(input[type=checkbox]:not(:checked)) { opacity: .5; }
+.preview .row:has(input[type=checkbox]:not(:checked)) select { display: none; }
 .preview .onlist { color: var(--accent-2); }
 .opts { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; font-size: .92rem; }
 .opts label { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; }
 .opts input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent-2); }
 .linkbtn { border: 0; background: none; color: var(--danger); font-size: .9rem; min-height: 44px; padding: 0 4px; }
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+/* Spracheingabe */
+.voice-src { display: grid; gap: 10px; }
+.voice-src.done { display: none; }
+.mic { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 64px; border-radius: 16px; border: 2px solid var(--accent); background: var(--card); color: var(--accent); font-size: 1.05rem; font-weight: 600; }
+.mic-ico { font-size: 1.6rem; }
+.mic.rec { background: var(--danger); border-color: var(--danger); color: #fff; animation: pulse 1.4s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 0 0 8px rgb(200 60 60 / .18); } }
+@media (prefers-reduced-motion: reduce) { .mic.rec { animation: none; } }
+textarea { font: inherit; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 10px; width: 100%; resize: vertical; min-height: 80px; }
+.preview.voice .row { display: grid; grid-template-columns: 44px 1fr; gap: 6px 0; padding: 8px 12px 10px 0; align-items: center; }
+.preview.voice .row > label.cb { display: flex; justify-content: center; align-items: center; min-height: 44px; cursor: pointer; }
+.preview.voice .row input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--accent-2); }
+.preview.voice .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-width: 0; }
+.preview.voice .fields .vname { grid-column: 1 / -1; font-weight: 600; }
+.preview.voice .fields input, .preview.voice .fields select { min-height: 38px; padding: 6px 8px; margin: 0; width: 100%; flex: none; }
+.preview.voice .row small { grid-column: 2; color: var(--accent-2); font-size: .8rem; margin-top: -2px; }
+.preview.voice .row:has(input[type=checkbox]:not(:checked)) .fields { display: none; }
+.preview.voice .row:has(input[type=checkbox]:not(:checked)) small { display: none; }
+.preview.voice .row .off { display: none; color: var(--muted); text-decoration: line-through; }
+.preview.voice .row:has(input[type=checkbox]:not(:checked)) .off { display: block; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (max-width: 359px) {
   h1 { font-size: 1.15rem; } .status #progress { display: none; }

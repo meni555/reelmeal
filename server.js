@@ -11,6 +11,7 @@ import webpush from 'web-push';
 import { GROUPS, OLD_GROUPS, PANTRY_RE, classify, keywordGroup, nameKey } from './public/shared/groups.js';
 import { mergeNotes, scaleNote, addLabel } from './public/shared/qty.js';
 import { normalize, applyOp, clean } from './public/shared/ops.js';
+import { parseSpoken, guessTab } from './public/shared/speech.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -274,6 +275,55 @@ async function importFromImage(dataUrl) {
     { type: 'image', source: { type: 'base64', media_type: m[1], data: m[2] } },
     { type: 'text', text: 'Lies das Rezept auf diesem Screenshot und erstelle daraus die Einkaufsliste.' }
   ]), !OLLAMA_URL);
+}
+
+// ---------- Spracheingabe ----------
+const VOICE_SCHEMA = {
+  type: 'object',
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Kurzer Artikelname, wie man ihn im Supermarkt sucht, z. B. "Milch", "Spülmittel"' },
+          note: { type: 'string', description: 'Menge mit Ziffern und Einheit, z. B. "2 l", "500 g", "3", "2 Packungen"; leer wenn keine genannt' },
+          tab: { type: 'string', enum: ['lebensmittel', 'haushalt'] }
+        },
+        required: ['name', 'note', 'tab'],
+        additionalProperties: false
+      }
+    }
+  },
+  required: ['items'],
+  additionalProperties: false
+};
+const VOICE_SYSTEM = `Du bekommst die Mitschrift einer gesprochenen Einkaufsliste (Deutsch, von einer Spracherkennung, evtl. mit Fehlern).
+Erzeuge einen Eintrag pro genanntem Artikel. Zahlwörter als Ziffern ("zwei Liter" → "2 l", "ein halbes Kilo" → "½ kg").
+Füllwörter, Begrüßungen und Kommentare ignorieren. Korrekturen beachten ("drei, nein vier Eier" → 4).
+Offensichtliche Erkennungsfehler sinnvoll korrigieren. Nichts erfinden, was nicht genannt wurde.
+tab: "haushalt" für Drogerie, Putzmittel, Haushaltswaren und Pfand, sonst "lebensmittel".`;
+
+async function voiceItems(text) {
+  text = clean(text, 2000);
+  if (!text) return { byAI: false, items: [] };
+  let raw = null, byAI = false;
+  // Nur mit Claude: kleine lokale Modelle waren im Test langsamer und ungenauer als die Regeln
+  if (anthropic && process.env.VOICE_AI !== 'off') {
+    try { raw = (await askAI([{ type: 'text', text: `Mitschrift: "${text}"` }], VOICE_SCHEMA, VOICE_SYSTEM)).items; byAI = true; }
+    catch (e) { console.error('Spracheingabe per KI fehlgeschlagen:', e.message); }
+  }
+  if (!Array.isArray(raw)) raw = parseSpoken(text, state.history);
+  const seen = new Set(), items = [];
+  for (const it of raw) {
+    const name = clean(it.name);
+    if (!name || seen.has(nameKey(name))) continue;
+    seen.add(nameKey(name));
+    const known = state.history[nameKey(name)];
+    const tab = guessTab(name, state.history, it.tab);
+    items.push({ name: known?.name || name, note: clean(it.note, 200), tab, group: classify(name, state.history, tab) || 'Sonstiges' });
+  }
+  return { byAI, items: items.slice(0, 60) };
 }
 
 // ---------- Bekannte Rezepte (lokal gespeichert + Mealie) ----------
@@ -542,6 +592,7 @@ const STATIC = {
   '/shared/groups.js': ['text/javascript; charset=utf-8', 'no-cache'],
   '/shared/qty.js': ['text/javascript; charset=utf-8', 'no-cache'],
   '/shared/ops.js': ['text/javascript; charset=utf-8', 'no-cache'],
+  '/shared/speech.js': ['text/javascript; charset=utf-8', 'no-cache'],
   '/manifest.webmanifest': ['application/manifest+json; charset=utf-8', 'no-cache'],
   '/icon.svg': ['image/svg+xml', 'public, max-age=86400'],
   '/icon-192.png': ['image/png', 'public, max-age=86400'],
@@ -624,6 +675,10 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/recipes') {
       await storeRecipe(await readBody(req, 200_000));
       return json(res, 200, { ok: true });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/voice') {
+      const body = await readBody(req, 20_000);
+      return json(res, 200, await voiceItems(body.text));
     }
     if (req.method === 'POST' && url.pathname === '/api/import') {
       const body = await readBody(req, 15_000_000);

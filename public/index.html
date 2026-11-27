@@ -43,6 +43,7 @@
 
   <form class="add" id="addForm" autocomplete="off">
     <input type="text" class="name" name="name" placeholder="Artikel hinzufügen …" required maxlength="120" enterkeyhint="done">
+    <button class="btn" type="button" id="openVoice" aria-label="Per Sprache hinzufügen">🎤</button>
     <button class="btn primary" type="submit" aria-label="Hinzufügen">＋</button>
     <input type="text" class="note" name="note" placeholder="Menge / Notiz" maxlength="200">
     <select name="group" aria-label="Abteilung"></select>
@@ -104,6 +105,28 @@
   <div class="dlg-actions" id="impActions" hidden>
     <button class="btn" data-close>Schließen</button>
     <button class="btn primary" id="impAdd">Hinzufügen</button>
+  </div>
+</dialog>
+
+<!-- Spracheingabe -->
+<dialog id="voiceDlg">
+  <div class="dlg-head">
+    <h3 tabindex="-1" autofocus>Per Sprache hinzufügen</h3>
+    <button class="x" data-close aria-label="Schließen">✕</button>
+  </div>
+  <div class="dlg-body">
+    <div class="voice-src" id="voiceSrc">
+      <button class="mic" id="micBtn" type="button"><span class="mic-ico">🎤</span><span id="micLabel">Tippen und sprechen</span></button>
+      <p class="hint" id="micHint">z. B. „zwei Liter Milch, 500 Gramm Hack und Spülmittel“</p>
+      <textarea id="voiceText" rows="3" maxlength="2000" placeholder="Hier erscheint, was du sagst – du kannst es auch tippen oder korrigieren"></textarea>
+    </div>
+    <p class="msg" id="voiceMsg"></p>
+    <div class="preview voice" id="voicePreview"></div>
+  </div>
+  <div class="dlg-actions">
+    <button class="btn" id="voiceBack" hidden>↺ Neu sprechen</button>
+    <button class="btn primary" id="voiceGo" disabled>Artikel erkennen</button>
+    <button class="btn primary" id="voiceAdd" hidden>Hinzufügen</button>
   </div>
 </dialog>
 

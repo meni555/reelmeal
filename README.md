@@ -59,6 +59,16 @@ einen 30-Sekunden-Timer neu (`PUSH_DELAY_SECONDS`), erst wenn er abläuft, geht 
 Wer selbst geändert hat, bekommt keine Nachricht; was sich innerhalb des Fensters aufhebt (hinzugefügt und wieder gelöscht), wird nicht gemeldet.
 Die VAPID-Schlüssel und Anmeldungen liegen in `data/push.json`.
 
+## Spracheingabe
+
+🎤 neben dem Eingabefeld: sprechen („zwei Liter Milch, 500 Gramm Hack und Spülmittel“), nochmal tippen zum Beenden.
+Die Mitschrift macht die Spracherkennung des Browsers (Chrome/Android schickt sie dafür an Google; Firefox hat keine –
+dort einfach tippen oder das Mikrofon der Handy-Tastatur nutzen). Der Server zerlegt den Text in Artikel
+(Mengen, Zahlwörter, Korrekturen wie „drei, nein vier Zwiebeln“, Lebensmittel/Haushalt, Abteilung) – mit Regeln,
+oder per Claude, wenn `ANTHROPIC_API_KEY` gesetzt ist (`VOICE_AI=off` schaltet das ab; kleine Ollama-Modelle waren
+im Test langsamer und ungenauer als die Regeln). Nichts landet ungefragt auf der Liste: Erst nach Prüfen, Korrigieren
+und Abwählen in der Vorschau wird übernommen.
+
 ## Essensplan
 
 Tab „Essensplan“: pro Tag eine Hauptmahlzeit – bekanntes Rezept (gemerkt/Mealie) oder freier Eintrag, mit Portionen.

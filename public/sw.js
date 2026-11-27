@@ -1,6 +1,6 @@
 // Netzwerk zuerst, Cache als Rückfall: online immer aktuell, offline die zuletzt geladene Liste.
-const CACHE = 'einkauf-v3';
-const SHELL = ['/', '/app.js', '/app.css', '/shared/groups.js', '/shared/qty.js', '/shared/ops.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon.svg', '/apple-touch-icon.png'];
+const CACHE = 'einkauf-v4';
+const SHELL = ['/', '/app.js', '/app.css', '/shared/groups.js', '/shared/qty.js', '/shared/ops.js', '/shared/speech.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon.svg', '/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
