@@ -9,7 +9,7 @@ const CAN_REC = !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder)
 const MAX_REC = 60; // Sekunden
 let lastStt = '', recorder = null, recStream = null, recChunks = [], recTimer = null, recStart = 0, recCancel = false, voiceItems = [];
 const vmsg = (t, err) => { const m = $('#voiceMsg'); m.innerHTML = t || ''; m.className = 'msg' + (err ? ' err' : ''); };
-const tabLabel = { lebensmittel: t('Lebensmittel'), haushalt: t('Haushalt') };
+const tabLabel = { lebensmittel: t('Lebensmittel'), haushalt: t('Haushalt'), sonstiges: t('Sonstiges') };
 const groupOptions = Object.keys(GROUPS).map(tb => `<optgroup label="${tabLabel[tb]}">` + GROUPS[tb].map(g => `<option value="${tb}|${esc(g)}">${esc(tg(g))}</option>`).join('') + '</optgroup>').join('');
 const recording = () => recorder && recorder.state === 'recording';
 

@@ -33,6 +33,7 @@
     <div class="seg big" id="listSeg" role="tablist" aria-label="Liste">
       <button role="tab" data-list="lebensmittel">Lebensmittel<b data-open="lebensmittel"></b></button>
       <button role="tab" data-list="haushalt">Haushalt<b data-open="haushalt"></b></button>
+      <button role="tab" data-list="sonstiges">Sonstiges<b data-open="sonstiges"></b></button>
     </div>
     <div class="list-meta">
       <span id="listInfo"></span>
@@ -166,8 +167,8 @@
   <form class="dlg-body form" id="itemForm" method="dialog">
     <label>Name<input type="text" name="name" required maxlength="120"></label>
     <label>Menge / Notiz<input type="text" name="note" maxlength="200" placeholder="z. B. 500 g"></label>
-    <div class="seg small" id="itemTab"><button type="button" data-t="lebensmittel">Lebensmittel</button><button type="button" data-t="haushalt">Haushalt</button></div>
-    <label>Abteilung<select name="group"></select></label>
+    <div class="seg small" id="itemTab"><button type="button" data-t="lebensmittel">Lebensmittel</button><button type="button" data-t="haushalt">Haushalt</button><button type="button" data-t="sonstiges">Sonstiges</button></div>
+    <label id="itemGroupRow">Abteilung<select name="group"></select></label>
   </form>
   <div class="dlg-actions">
     <button class="btn danger" id="itemDelete"><i data-icon="trash"></i>Löschen</button>

@@ -5,7 +5,8 @@ export const GROUPS = {
     'Obst & Gemüse', 'Brot & Backwaren', 'Kühlregal', 'Fleisch & Fisch', 'Tiefkühl',
     'Nudeln, Reis & Konserven', 'Backen & Gewürze', 'Frühstück', 'Süßes & Snacks', 'Getränke', 'Sonstiges'
   ],
-  haushalt: ['Mitnehmen', 'Haushalt & Putzen', 'Drogerie', 'Sonstiges']
+  haushalt: ['Mitnehmen', 'Haushalt & Putzen', 'Drogerie', 'Sonstiges'],
+  sonstiges: ['Sonstiges'] // freie Notizen, ohne Abteilungen
 };
 
 // Alte Abteilungen (vor der Feinaufteilung) – null = per Stichwort neu bestimmen

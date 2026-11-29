@@ -13,7 +13,7 @@ const EN = {
   // Navigation, Kopf
   'Einkaufsliste': 'Shopping list', 'Einkauf': 'List', 'Essensplan': 'Meal plan', 'Rezepte': 'Recipes', 'Einstellungen': 'Settings',
   'Liste': 'List', 'Plan': 'Plan', 'Mehr': 'More', 'Bereiche': 'Sections', 'Verbindung': 'Connection', 'Liste teilen': 'Share list', 'Einkaufen': 'Go shopping',
-  'Lebensmittel': 'Groceries', 'Haushalt': 'Household', 'Standard': 'Default', 'Sortierung nach Laufweg im Markt': 'Sort by store layout', 'Markt (Sortierung)': 'Store (sort order)',
+  'Lebensmittel': 'Groceries', 'Haushalt': 'Household', 'Sonstiges': 'Other', 'Standard': 'Default', 'Sortierung nach Laufweg im Markt': 'Sort by store layout', 'Markt (Sortierung)': 'Store (sort order)',
   // Liste
   '{n} offen': '{n} open', '{n} erledigt': '{n} done', 'Erledigt': 'Done', 'Alle zurücksetzen': 'Untick all', 'Löschen': 'Delete',
   'Noch nichts auf der {list}-Liste': 'Nothing on the {list} list yet', 'Unten eintippen – z. B. „2 l Milch, Butter“ – oder {mic} sprechen.': 'Type below – e.g. “2 l milk, butter” – or {mic} speak.',
@@ -22,7 +22,8 @@ const EN = {
   '{n} Häkchen entfernt': 'Unticked one item||Unticked {n} items', '„{name}“ stand schon drauf – Menge ergänzt': '“{name}” was already on the list – quantity added',
   '„{name}“ → {where}{group}': '“{name}” → {where}{group}', '{n} Artikel hinzugefügt': 'One item added||{n} items added', ' ({n} ergänzt)': ' ({n} merged)',
   '„{name}“ gelöscht': '“{name}” deleted', 'Artikel hinzufügen …': 'Add items …', 'Artikel hinzufügen': 'Add items', 'Per Sprache hinzufügen': 'Add by voice', 'Hinzufügen': 'Add',
-  'Vorschläge': 'Suggestions', '{name} bearbeiten': 'Edit {name}',
+  'Vorschläge': 'Suggestions', 'Notiz hinzufügen …': 'Add a note …', 'Noch keine Notizen': 'No notes yet',
+  'Unten eintippen – z. B. „Paket abholen“ oder „Geschenk für Oma“.': 'Type below – e.g. “pick up parcel” or “gift for grandma”.', '„{name}“ notiert': '“{name}” noted', '{n} Notizen hinzugefügt': 'One note added||{n} notes added', '{name} bearbeiten': 'Edit {name}',
   'Im Markt': 'In the store', 'Im {name}': 'At {name}', 'noch {n} {list}': '{n} left', '{list} komplett': 'all done', 'Abschließen ({n})': 'Finish ({n})', 'Beenden': 'Stop',
   'Abschließen': 'Finish', 'Einkaufsmodus verlassen': 'Leave shopping mode', 'Tipp: oben den Markt wählen – die Liste sortiert sich nach dem Laufweg.': 'Tip: pick the store above – the list sorts itself by aisle.',
   'Die Liste ist leer.': 'The list is empty.', 'Liste in die Zwischenablage kopiert': 'List copied to clipboard', 'Teilen nicht möglich': 'Sharing not possible',

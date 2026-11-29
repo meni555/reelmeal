@@ -4,7 +4,9 @@ import { parseTyped, guessTab } from '../shared/speech.js';
 import { $, $$, esc, rid, store, vibrate, icon, app, state, commit, onRender, onVisible, toast, snapshotItems, go } from './core.js';
 import { t, tg } from './i18n.js';
 
-const LIST_LABEL = { lebensmittel: t('Lebensmittel'), haushalt: t('Haushalt') };
+const LISTS = ['lebensmittel', 'haushalt', 'sonstiges'];
+const LIST_LABEL = { lebensmittel: t('Lebensmittel'), haushalt: t('Haushalt'), sonstiges: t('Sonstiges') };
+const isNotes = tb => tb === 'sonstiges'; // freie Notizen: nichts wird automatisch umsortiert
 const currentMarket = () => state.markets.find(m => m.id === app.market) || null;
 const recent = new Map();                 // frisch abgehakt: bleibt kurz an Ort und Stelle, dann → „Erledigt“
 let doneOpen = store.get('doneOpen', false);
@@ -18,8 +20,8 @@ function rowHtml(i) {
 
 function renderList() {
   const open = tb => state.items.filter(i => i.tab === tb && !i.checked).length;
-  for (const tb of ['lebensmittel', 'haushalt']) $(`[data-open="${tb}"]`).textContent = open(tb) || '';
-  $('#listBadge').textContent = open('lebensmittel') + open('haushalt') || '';
+  for (const tb of LISTS) $(`[data-open="${tb}"]`).textContent = open(tb) || '';
+  $('#listBadge').textContent = LISTS.reduce((n, tb) => n + open(tb), 0) || '';
   if (app.view !== 'list') return;
 
   $$('#listSeg [data-list]').forEach(b => { const on = b.dataset.list === app.list; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
@@ -34,7 +36,11 @@ function renderList() {
   const nOpen = items.filter(i => !i.checked).length, nDone = items.length - nOpen;
   $('#listInfo').textContent = items.length ? [t('{n} offen', { n: nOpen }), nDone ? t('{n} erledigt', { n: nDone }) : ''].filter(Boolean).join(' · ') : '';
   let html = '';
-  if (!items.length) {
+  $('#view-list .market').hidden = isNotes(tab);
+  $('#addInput').placeholder = t(isNotes(tab) ? 'Notiz hinzufügen …' : 'Artikel hinzufügen …');
+  if (!items.length && isNotes(tab)) {
+    html = `<div class="empty">${icon('pencil')}<b>${t('Noch keine Notizen')}</b><span>${t('Unten eintippen – z. B. „Paket abholen“ oder „Geschenk für Oma“.')}</span></div>`;
+  } else if (!items.length) {
     html = `<div class="empty">${icon('cart')}<b>${t('Noch nichts auf der {list}-Liste', { list: LIST_LABEL[tab] })}</b><span>${t('Unten eintippen – z. B. „2 l Milch, Butter“ – oder {mic} sprechen.', { mic: icon('mic') })}</span></div>`;
   } else if (!visible.length) {
     html = `<div class="empty ok">${icon('check')}<b>${t('Alles erledigt!')}</b><span>${t('{n} Artikel abgehakt.', { n: done.length })}</span></div>`;
@@ -42,7 +48,8 @@ function renderList() {
   for (const g of orderedGroups(tab, currentMarket())) {
     const gi = visible.filter(i => i.group === g);
     if (!gi.length) continue;
-    html += `<section class="group"><h2><span>${esc(tg(g))}</span><small>${gi.filter(i => !i.checked).length || ''}</small></h2>${gi.map(rowHtml).join('')}</section>`;
+    const head = GROUPS[tab].length > 1 ? `<h2><span>${esc(tg(g))}</span><small>${gi.filter(i => !i.checked).length || ''}</small></h2>` : '';
+    html += `<section class="group">${head}${gi.map(rowHtml).join('')}</section>`;
   }
   if (done.length) {
     html += `<details class="done-sec"${doneOpen ? ' open' : ''}><summary><span>${t('Erledigt')}</span><b>${done.length}</b>${icon('chevron')}</summary>` +
@@ -96,7 +103,7 @@ const input = $('#addInput');
 export function addItems(list, { quiet } = {}) {
   const items = list.map(p => {
     const name = state.history[nameKey(p.name)]?.name || p.name;
-    const tab = p.tab || guessTab(name, state.history, app.list);
+    const tab = p.tab || (isNotes(app.list) ? 'sonstiges' : guessTab(name, state.history, app.list));
     return { id: rid(), name, note: p.note || '', tab, group: p.group || classify(name, state.history, tab) || 'Sonstiges' };
   });
   if (!items.length) return [];
@@ -106,9 +113,12 @@ export function addItems(list, { quiet } = {}) {
   const undo = merged.length ? null : () => items.forEach(i => commit({ type: 'delete', id: i.id }));
   if (items.length === 1) {
     const it = items[0], where = it.tab !== app.list ? `${LIST_LABEL[it.tab]} · ` : '';
-    toast(merged.length ? t('„{name}“ stand schon drauf – Menge ergänzt', { name: it.name }) : t('„{name}“ → {where}{group}', { name: it.name, where, group: tg(it.group) }), undo);
+    toast(merged.length ? t('„{name}“ stand schon drauf – Menge ergänzt', { name: it.name })
+      : isNotes(it.tab) ? t('„{name}“ notiert', { name: it.name })
+      : t('„{name}“ → {where}{group}', { name: it.name, where, group: tg(it.group) }), undo);
   } else {
-    toast(t('{n} Artikel hinzugefügt', { n: items.length }) + (merged.length ? t(' ({n} ergänzt)', { n: merged.length }) : ''), undo);
+    const allNotes = items.every(i => isNotes(i.tab));
+    toast(t(allNotes ? '{n} Notizen hinzugefügt' : '{n} Artikel hinzugefügt', { n: items.length }) + (merged.length ? t(' ({n} ergänzt)', { n: merged.length }) : ''), undo);
   }
   return items;
 }
@@ -125,7 +135,7 @@ $('#composer').addEventListener('submit', e => {
 function renderSugg() {
   const q = nameKey(input.value.split(/[,;]/).pop());
   const open = new Set(state.items.filter(i => !i.checked).map(i => nameKey(i.name)));
-  const hist = Object.entries(state.history).filter(([k]) => !open.has(k));
+  const hist = Object.entries(state.history).filter(([k, h]) => !open.has(k) && isNotes(h.tab) === isNotes(app.list));
   let list;
   if (q) list = hist.filter(([k]) => k.includes(q) && k !== q).sort((a, b) => (b[0].startsWith(q) - a[0].startsWith(q)) || b[1].count - a[1].count);
   else list = hist.sort((a, b) => ((b[1].tab === app.list) - (a[1].tab === app.list)) || b[1].count - a[1].count || (b[1].last || 0) - (a[1].last || 0));
@@ -154,7 +164,7 @@ function fillGroups(tb, value) {
   sel.innerHTML = GROUPS[tb].map(g => `<option value="${esc(g)}">${esc(tg(g))}</option>`).join('');
   sel.value = GROUPS[tb].includes(value) ? value : 'Sonstiges';
 }
-function setItemTab(tb) { editTab = tb; $$('#itemTab [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tb)); }
+function setItemTab(tb) { editTab = tb; $$('#itemTab [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tb)); $('#itemGroupRow').hidden = GROUPS[tb].length < 2; }
 export function openItem(id) {
   const it = state.items.find(i => i.id === id); if (!it) return;
   editId = id;
@@ -217,7 +227,7 @@ $('#shopFinish').addEventListener('click', () => { removeChecked(t('erledigte Ar
 // ---------- Teilen ----------
 $('#shareBtn').addEventListener('click', async () => {
   const lines = ['🛒 ' + t('Einkaufsliste')];
-  for (const tb of ['lebensmittel', 'haushalt']) {
+  for (const tb of LISTS) {
     for (const g of orderedGroups(tb, currentMarket())) {
       const its = state.items.filter(i => i.tab === tb && i.group === g && !i.checked);
       if (!its.length) continue;

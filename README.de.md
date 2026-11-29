@@ -11,7 +11,7 @@
 
 Gemeinsame Einkaufsliste zum Abhaken – mit Essensplan und Rezepten. Navigation unten: **Liste · Plan · Rezepte · Mehr**.
 
-- **Liste:** Lebensmittel/Haushalt umschalten, Markt-Sortierung, Eingabezeile unten („2 l Milch, Butter, 500 g Hack“ →
+- **Liste:** drei Listen – Lebensmittel, Haushalt und **Sonstiges** für freie Notizen („Paket abholen“), die nie umsortiert werden –, Markt-Sortierung, Eingabezeile unten („2 l Milch, Butter, 500 g Hack“ →
   drei Artikel mit Menge, Liste und Abteilung), 🎤 Spracheingabe. Antippen = abhaken, ✎ = bearbeiten/löschen.
   Abgehaktes wandert nach einer Sekunde in „Erledigt“ (dort Zurücksetzen/Löschen).
 - **Plan:** Woche mit einem Essen pro Tag, Zutaten auf die Portionen umgerechnet auf die Liste, Wochenvorschlag.

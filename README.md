@@ -12,7 +12,8 @@
 A shared shopping list to tick off, with a meal plan and recipes. It is a self-hosted PWA with an English or German interface (follows the browser language, switchable under **More → Language**).
 Navigation at the bottom: **List · Plan · Recipes · More**.
 
-- **List:** switch between groceries and household items and sort by supermarket layout.
+- **List:** three lists – groceries, household and **Other** for free notes (“pick up parcel”) that are never re-sorted –
+  and sorting by supermarket layout.
   - The input line at the bottom turns `2 l Milch, Butter, 500 g Hack` into three items, each with quantity, list and aisle.
   - 🎤 voice input.
   - Tap an item to tick it off; ✎ edits or deletes it.

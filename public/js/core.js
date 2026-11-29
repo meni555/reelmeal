@@ -57,7 +57,7 @@ const oldTab = store.get('tab', 'lebensmittel');     // vor dem Redesign: ein Ta
 export const app = {
   ai: false, stt: store.get('stt', false), mealie: false, connected: false, shopping: false,
   view: store.get('view', oldTab === 'plan' ? 'plan' : 'list'),
-  list: store.get('list', oldTab === 'haushalt' ? 'haushalt' : 'lebensmittel'),
+  list: store.get('list', oldTab === 'haushalt' ? 'haushalt' : 'lebensmittel'),  // lebensmittel | haushalt | sonstiges
   market: store.get('market', '')
 };
 if (!['list', 'plan', 'recipes', 'more'].includes(app.view)) app.view = 'list';
