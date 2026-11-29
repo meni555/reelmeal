@@ -247,7 +247,7 @@ $('#rAdd').addEventListener('click', () => {
   if (!week && r.title && wantsSave()) saveRecipe().catch(() => {});
   commit({ type: 'add', items });
   if (week && r.dates?.length) commit({ type: 'planMark', dates: r.dates, onList: true });
-  toast(t('{n} Zutaten auf der Liste', { n: items.length }), () => items.forEach(i => commit({ type: 'delete', id: i.id })));
+  toast(t('{n} Zutaten auf die Liste gesetzt', { n: items.length }), () => items.forEach(i => commit({ type: 'delete', id: i.id })));
   dlg.close();
   app.list = 'lebensmittel'; store.set('list', 'lebensmittel');
   go('list');

@@ -78,7 +78,7 @@
       <h2>Dieses Gerät</h2>
       <label>Name – erscheint in Benachrichtigungen<input type="text" id="deviceName" maxlength="30" placeholder="z. B. Kim"></label>
       <label>Sprache<select id="langSel"><option value="auto">Automatisch</option><option value="de">Deutsch</option><option value="en">English</option></select></label>
-      <button class="btn" id="pushBtn" hidden></button>
+      <button class="switch-row" id="pushBtn" type="button" role="switch" aria-checked="false" hidden><i data-icon="bell"></i><span class="sw-txt"><b>Benachrichtigungen</b><small id="pushState">Aus</small></span><span class="switch" aria-hidden="true"></span></button>
       <p class="hint" id="pushHint" hidden></p>
     </div>
 

@@ -28,10 +28,10 @@ Gemeinsame Einkaufsliste zum Abhaken – mit Essensplan und Rezepten. Navigation
     <td><img src="docs/screenshots/de/recipes.png" width="200" alt="Rezepte"></td>
     <td><img src="docs/screenshots/de/shopping.png" width="200" alt="Einkaufsmodus"></td>
     <td><img src="docs/screenshots/de/list-dark.png" width="200" alt="Liste dunkel"></td>
-    <td><img src="docs/screenshots/de/recipe-dark.png" width="200" alt="Rezept dunkel"></td>
+    <td><img src="docs/screenshots/de/more.png" width="200" alt="Einstellungen"></td>
   </tr>
   <tr>
-    <td align="center">Rezepte &amp; Import</td><td align="center">Einkaufsmodus</td><td align="center">Dunkel</td><td align="center">Dunkel</td>
+    <td align="center">Rezepte &amp; Import</td><td align="center">Einkaufsmodus</td><td align="center">Dunkel</td><td align="center">Einstellungen</td>
   </tr>
 </table>
 
@@ -114,7 +114,7 @@ Der Bereich **Rezepte** zeigt:
 
 ## Push-Benachrichtigungen
 
-Unter **Mehr → Dieses Gerät → Benachrichtigungen einschalten** (auf dem iPhone nur in der installierten App).
+Mit dem Schalter **Benachrichtigungen** unter **Mehr → Dieses Gerät** (auf dem iPhone nur in der installierten App).
 Änderungen anderer Geräte (hinzugefügt, abgehakt, wieder offen, entfernt) werden gesammelt: Jede Änderung startet
 einen 30-Sekunden-Timer neu (`PUSH_DELAY_SECONDS`), erst wenn er abläuft, geht eine einzige Nachricht raus.
 Wer selbst geändert hat, bekommt keine Nachricht; was sich innerhalb des Fensters aufhebt (hinzugefügt und wieder gelöscht), wird nicht gemeldet.

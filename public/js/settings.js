@@ -147,8 +147,8 @@ function keyBytes(b64) {
 }
 function showPush(on) {
   pushBtn.hidden = false;
-  pushBtn.classList.toggle('on', on);
-  pushBtn.innerHTML = icon('bell') + t(on ? 'Benachrichtigungen sind an – ausschalten' : 'Benachrichtigungen einschalten');
+  pushBtn.setAttribute('aria-checked', on);
+  $('#pushState').textContent = t(on ? 'An' : 'Aus');
   pushBtn.dataset.on = on ? '1' : '';
 }
 const sendSub = sub => api('/api/push/subscribe', { subscription: sub.toJSON(), device });

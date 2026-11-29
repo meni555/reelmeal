@@ -34,10 +34,10 @@ Navigation at the bottom: **List · Plan · Recipes · More**.
     <td><img src="docs/screenshots/en/recipes.png" width="200" alt="Recipes and import"></td>
     <td><img src="docs/screenshots/en/shopping.png" width="200" alt="Shopping mode"></td>
     <td><img src="docs/screenshots/en/list-dark.png" width="200" alt="List in dark mode"></td>
-    <td><img src="docs/screenshots/en/recipe-dark.png" width="200" alt="Recipe in dark mode"></td>
+    <td><img src="docs/screenshots/en/more.png" width="200" alt="Settings"></td>
   </tr>
   <tr>
-    <td align="center">Recipes &amp; import</td><td align="center">Shopping mode</td><td align="center">Dark mode</td><td align="center">Dark mode</td>
+    <td align="center">Recipes &amp; import</td><td align="center">Shopping mode</td><td align="center">Dark mode</td><td align="center">Settings</td>
   </tr>
 </table>
 
@@ -134,7 +134,7 @@ The **Recipes** section shows two libraries:
 
 ## Push notifications
 
-Turn them on under **More → This device → Turn on notifications**. On iPhone this only works in the installed app.
+Turn them on with the **Notifications** switch under **More → This device**. On iPhone this only works in the installed app.
 
 Changes from other devices (added, ticked, unticked, removed) are batched:
 - Each change restarts a 30-second timer (`PUSH_DELAY_SECONDS`), and only one message goes out when it expires.
