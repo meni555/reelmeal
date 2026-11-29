@@ -1,10 +1,11 @@
 // Einstellungen („Mehr“): Gerät + Push, Standard-Portionen, KI-Anbindung, Märkte & Laufweg, Verbindung.
 import { GROUPS, orderedGroups, learnedOrder } from '../shared/groups.js';
-import { $, $$, esc, rid, icon, app, state, device, commit, onEnter, toast, api, getJSON, updateDot, store } from './core.js';
+import { $, $$, esc, rid, icon, app, state, device, commit, onEnter, toast, api, getJSON, updateDot, store, ask } from './core.js';
 import { invalidateKnown } from './recipes.js';
 import { t, tg, LANG_PREF, fmtNum } from './i18n.js';
 
 onEnter('more', () => {
+  loadMealie();
   $('#langSel').value = LANG_PREF;
   $('#deviceName').value = state.devices[device] || '';
   $('#defServings').textContent = state.settings.servings || 2;
@@ -87,9 +88,44 @@ $('#aiSave').addEventListener('click', async function () {
 });
 $('#aiKeyDel').addEventListener('click', async () => {
   const p = $('#aiProv').value;
-  if (!confirm(t('Gespeicherten {name}-Key löschen?', { name: $('#aiProv').selectedOptions[0].text }))) return;
+  if (!await ask({ title: t('Gespeicherten {name}-Key löschen?', { name: $('#aiProv').selectedOptions[0].text }), ok: t('Löschen'), danger: true })) return;
   try { aiStatus = await api('/api/ai', { target: p, key: '' }); app.ai = !!aiStatus.active; renderAI(); aiMsg(t('Key gelöscht.')); }
   catch (e) { aiMsg(esc(e.message), true); }
+});
+
+// ---------- Mealie – Token bleibt auf dem Server, hier nur "gespeichert (…abcd)" ----------
+let mlStatus = null;
+const mlMsg = (txt, err) => { const m = $('#mlMsg'); m.textContent = txt || ''; m.className = 'msg' + (err ? ' err' : ''); };
+async function loadMealie() {
+  mlMsg(''); $('#mlToken').value = '';
+  try { mlStatus = await getJSON('/api/mealie'); } catch { $('#mlHint').textContent = t('Offline – KI-Einstellungen nicht verfügbar.'); return; }
+  renderMealie();
+}
+function renderMealie() {
+  const s = mlStatus;
+  if (document.activeElement !== $('#mlUrl')) $('#mlUrl').value = s.url || '';
+  $('#mlToken').placeholder = s.tokenSet ? t('gespeichert ({hint})', { hint: s.hint }) + (s.tokenFromEnv ? t(' – aus .env') : '') : t('Token einfügen');
+  $('#mlTokenDel').hidden = !s.tokenSet || s.tokenFromEnv;
+  $('#mlHint').textContent = !s.url ? t('Nicht eingerichtet.') : (s.tokenSet ? t('Eingerichtet.') : t('Ohne Token – nur öffentliche Rezepte.')) + t(' Der Token wird nur auf dem Server gespeichert.');
+}
+async function saveMealieCfg(body, done) {
+  $('#mlSave').disabled = true; mlMsg(t('Teste …'));
+  try {
+    mlStatus = await api('/api/mealie', body);
+    invalidateKnown(); app.mealie = !!mlStatus.url; $('#mlToken').value = '';
+    renderMealie();
+    mlMsg(mlStatus.url ? t('✓ Verbunden – {n} Rezepte in Mealie.', { n: mlStatus.total ?? 0 }) : done);
+  } catch (e) { mlMsg(e.message, true); }
+  $('#mlSave').disabled = false;
+}
+$('#mlSave').addEventListener('click', () => {
+  const body = { url: $('#mlUrl').value.trim() };
+  if ($('#mlToken').value.trim()) body.token = $('#mlToken').value.trim();
+  saveMealieCfg(body, t('Gespeichert – Mealie ist aus.'));
+});
+$('#mlTokenDel').addEventListener('click', async () => {
+  if (!await ask({ title: t('Gespeicherten Mealie-Token löschen?'), ok: t('Löschen'), danger: true })) return;
+  saveMealieCfg({ token: '' }, t('Token gelöscht.'));
 });
 
 // ---------- Märkte & Laufweg ----------
@@ -130,8 +166,8 @@ $('#mkAdd').addEventListener('click', () => {
   mkDraft.push({ id: rid(), name: t('Neuer Markt'), order: { lebensmittel: [...GROUPS.lebensmittel], haushalt: [...GROUPS.haushalt] } });
   mkSel = mkDraft.length - 1; renderMarketEditor(); $('#mkName').select();
 });
-$('#mkDel').addEventListener('click', () => {
-  if (!mkDraft[mkSel] || !confirm(t('Markt „{name}“ löschen?', { name: mkDraft[mkSel].name }))) return;
+$('#mkDel').addEventListener('click', async () => {
+  if (!mkDraft[mkSel] || !await ask({ title: t('Markt „{name}“ löschen?', { name: mkDraft[mkSel].name }), ok: t('Löschen'), danger: true })) return;
   mkDraft.splice(mkSel, 1); mkSel = 0; renderMarketEditor();
 });
 $('#mkSave').addEventListener('click', () => {

@@ -205,6 +205,23 @@ export function toast(text, action, label = t('Rückgängig')) {
 }
 export const snapshotItems = pred => state.items.map((it, index) => ({ ...it, index })).filter(pred);
 
+// ---------- Rückfrage (statt confirm) ----------
+export function ask({ title, text = '', ok, danger = false }) {
+  const d = $('#askDlg');
+  $('#askTitle').textContent = title;
+  $('#askText').textContent = text; $('#askText').hidden = !text;
+  $('#askYes').textContent = ok;
+  $('#askYes').classList.toggle('danger', danger);
+  return new Promise(resolve => {
+    let answer = false;
+    const yes = () => { answer = true; d.close(); };
+    const no = () => d.close();
+    $('#askYes').onclick = yes; $('#askNo').onclick = no;
+    d.addEventListener('close', () => resolve(answer), { once: true });
+    d.showModal();
+  });
+}
+
 // ---------- Allgemeines Setup ----------
 export function setupShell() {
   translateDom();

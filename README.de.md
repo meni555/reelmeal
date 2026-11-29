@@ -118,7 +118,17 @@ Der Service Worker (`public/sw.js`) lädt immer zuerst vom Server und zeigt offl
 
 Der Bereich **Rezepte** zeigt:
 - **Meine Rezepte** – importierte Rezepte mit „In meinen Rezepten speichern“ (gespeichert in `data/recipes.json`, inkl. Zubereitung; abgewählte Zutaten gelten beim nächsten Mal als Vorrat).
-- **Mealie** – alle Rezepte aus Mealie (`MEALIE_URL`, z. B. `http://mealie.local:9925`). Dafür in Mealie unter *Profil → API-Tokens* einen Token erzeugen und als `MEALIE_TOKEN=…` in die `.env` neben der `docker-compose.yml` schreiben, dann `docker compose up -d`.
+- **Mealie** – alle Rezepte aus deiner Mealie-Instanz. Adresse und API-Token in der App unter **Mehr → Mealie** eintragen
+  (Token in Mealie unter *Profil → API-Tokens* erzeugen). Beides liegt in `data/mealie.json` (Rechte 600), übersteht jeden
+  Neubau des Containers und wird der App nie zurückgegeben. `MEALIE_URL`/`MEALIE_TOKEN` in der `.env` sind nur die Vorgabe.
+
+## Sicherungen
+
+Der Server legt Sicherungen der Liste in `data/backups/` ab: stündlich (nur wenn sich etwas geändert hat), bei jedem Start
+und direkt vor dem Löschen abgehakter Einträge. Sie bleiben 7 Tage (`BACKUP_KEEP_DAYS`). Rezepte werden stündlich mitgesichert.
+Wiederherstellen: Container stoppen, gewünschte `list-….json` über `data/list.json` kopieren.
+
+„Erledigte löschen“ und „Einkauf abschließen“ fragen vorher nach und lassen sich danach noch einige Sekunden rückgängig machen.
 
 ## Push-Benachrichtigungen
 

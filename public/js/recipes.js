@@ -2,7 +2,7 @@
 // Import, gemerkt, Mealie und die Zutaten aus dem Essensplan.
 import { GROUPS, classify, nameKey } from '../shared/groups.js';
 import { scaleNote, addLabel } from '../shared/qty.js';
-import { $, $$, esc, rid, sleep, icon, app, state, commit, onEnter, toast, api, getJSON, go, isoDate, fmtDay, store } from './core.js';
+import { $, $$, esc, rid, sleep, icon, app, state, commit, onEnter, toast, api, getJSON, go, isoDate, fmtDay, store, ask } from './core.js';
 import { t, LANG } from './i18n.js';
 
 // ---------- Bekannte Rezepte (zwischengespeichert) ----------
@@ -254,7 +254,8 @@ $('#rAdd').addEventListener('click', () => {
 });
 
 $('#rDelete').addEventListener('click', async () => {
-  if (!cur || cur.from.kind !== 'saved' || !confirm(t('„{title}“ aus deinen Rezepten löschen?', { title: cur.r.title }))) return;
+  if (!cur || cur.from.kind !== 'saved') return;
+  if (!await ask({ title: t('„{title}“ aus deinen Rezepten löschen?', { title: cur.r.title }), ok: t('Löschen'), danger: true })) return;
   try {
     const r = await fetch('/api/recipes/saved/' + cur.from.id, { method: 'DELETE', headers: { 'x-lang': LANG } });
     if (!r.ok) throw new Error();

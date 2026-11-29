@@ -21,10 +21,8 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'list.json');
 const OLLAMA_URL = (process.env.OLLAMA_URL || '').replace(/\/+$/, '');
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen3.5:4b';
-const MEALIE_URL = (process.env.MEALIE_URL || '').replace(/\/+$/, '');
 const WHISPER_URL = (process.env.WHISPER_URL || '').replace(/\/+$/, '');          // CPU
 const WHISPER_GPU_URL = (process.env.WHISPER_GPU_URL || '').replace(/\/+$/, '');  // GPU (optional)
-const MEALIE_TOKEN = process.env.MEALIE_TOKEN || '';
 const RECIPES_FILE = path.join(DATA_DIR, 'recipes.json');
 const PUSH_FILE = path.join(DATA_DIR, 'push.json');
 const PUSH_DELAY = Number(process.env.PUSH_DELAY_SECONDS || 30) * 1000;
@@ -45,6 +43,21 @@ let aiCfg = { provider: 'auto', keys: {}, models: {} };
 async function loadAI() {
   try { const c = JSON.parse(await fs.readFile(AI_FILE, 'utf8')); aiCfg = { provider: c.provider || 'auto', keys: c.keys || {}, models: c.models || {} }; } catch {}
 }
+// Mealie-Zugang: in der App gesetzt (data/mealie.json, Rechte 600) – übersteht jeden Neubau des Containers;
+// Umgebungsvariablen MEALIE_URL/MEALIE_TOKEN sind nur die Vorgabe.
+const MEALIE_FILE = path.join(DATA_DIR, 'mealie.json');
+let mealieCfg = { url: '', token: '' };
+async function loadMealie() {
+  try { const c = JSON.parse(await fs.readFile(MEALIE_FILE, 'utf8')); mealieCfg = { url: c.url || '', token: c.token || '' }; } catch {}
+}
+async function saveMealie() {
+  const tmp = MEALIE_FILE + '.tmp';
+  await fs.writeFile(tmp, JSON.stringify(mealieCfg, null, 2), { mode: 0o600 });
+  await fs.rename(tmp, MEALIE_FILE);
+}
+const mealieUrl = () => (mealieCfg.url || process.env.MEALIE_URL || '').replace(/\/+$/, '');
+const mealieToken = () => mealieCfg.token || process.env.MEALIE_TOKEN || '';
+
 async function saveAI() {
   const tmp = AI_FILE + '.tmp';
   await fs.writeFile(tmp, JSON.stringify(aiCfg, null, 2), { mode: 0o600 });
@@ -106,6 +119,27 @@ function saveState() {
     await fs.rename(tmp, DATA_FILE);
   }).catch(e => console.error('Speichern fehlgeschlagen:', e));
   return saving;
+}
+
+// ---------- Sicherungen ----------
+// Stündlich (nur wenn sich etwas geändert hat), beim Start und direkt vor „Erledigte löschen“;
+// aufbewahrt BACKUP_KEEP_DAYS Tage in data/backups/.
+const BACKUP_DIR = path.join(DATA_DIR, 'backups');
+const BACKUP_DAYS = Number(process.env.BACKUP_KEEP_DAYS || 7);
+let backedUpVersion = -1;
+async function backup(reason = '') {
+  if (!reason && state.version === backedUpVersion) return;
+  await saving;
+  await fs.mkdir(BACKUP_DIR, { recursive: true });
+  const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
+  await fs.writeFile(path.join(BACKUP_DIR, `list-${stamp}${reason ? '-' + reason : ''}.json`), JSON.stringify(state));
+  if (!reason || reason === 'start') await fs.copyFile(RECIPES_FILE, path.join(BACKUP_DIR, `recipes-${stamp}.json`)).catch(() => {});
+  backedUpVersion = state.version;
+  const cutoff = Date.now() - BACKUP_DAYS * 864e5;
+  for (const f of await fs.readdir(BACKUP_DIR)) {
+    const st = await fs.stat(path.join(BACKUP_DIR, f)).catch(() => null);
+    if (st && st.mtimeMs < cutoff) await fs.rm(path.join(BACKUP_DIR, f)).catch(() => {});
+  }
 }
 
 // ---------- Live-Updates (Server-Sent Events) ----------
@@ -667,12 +701,15 @@ function storeRecipe(body) {
   return saveRecipes().then(() => id);
 }
 
-async function mealie(pathAndQuery) {
-  const res = await fetch(MEALIE_URL + pathAndQuery, {
-    headers: { authorization: `Bearer ${MEALIE_TOKEN}`, accept: 'application/json' },
-    signal: AbortSignal.timeout(10000)
-  });
-  if (res.status === 401 || res.status === 403) throw Object.assign(new Error('Mealie lehnt den Zugriff ab (MEALIE_TOKEN prüfen).'), { status: 502 });
+async function mealie(pathAndQuery, cfg = { url: mealieUrl(), token: mealieToken() }) {
+  let res;
+  try {
+    res = await fetch(cfg.url + pathAndQuery, {
+      headers: { ...(cfg.token ? { authorization: `Bearer ${cfg.token}` } : {}), accept: 'application/json' },
+      signal: AbortSignal.timeout(10000)
+    });
+  } catch { throw Object.assign(new Error('Mealie nicht erreichbar.'), { status: 502 }); }
+  if (res.status === 401 || res.status === 403) throw Object.assign(new Error('Mealie lehnt den Zugriff ab (Token unter Mehr → Mealie prüfen).'), { status: 502 });
   if (res.status === 404) throw Object.assign(new Error('Rezept nicht in Mealie gefunden.'), { status: 404 });
   if (!res.ok) throw Object.assign(new Error(`Mealie antwortet mit Fehler ${res.status}.`), { status: 502 });
   return res.json();
@@ -795,7 +832,7 @@ async function flushPush() {
 // ---------- Essensplan ----------
 async function loadRecipe(ref) {
   if (ref.kind === 'mealie') {
-    if (!MEALIE_URL) throw new Error('Mealie ist nicht eingerichtet.');
+    if (!mealieUrl()) throw new Error('Mealie ist nicht eingerichtet.');
     return mealieRecipe(ref.id);
   }
   const r = recipes.find(x => x.id === ref.id);
@@ -839,7 +876,7 @@ Achte auf Abwechslung (nicht zweimal hintereinander Nudeln, Suppe o. ä.) und ve
 
 async function suggestPlan(dates) {
   const candidates = recipes.map(r => ({ key: `saved/${r.id}`, title: r.title }));
-  if (MEALIE_URL) {
+  if (mealieUrl()) {
     try {
       const known = new Set(candidates.map(c => c.title.toLowerCase()));
       for (const m of await mealieList()) if (!known.has(m.title.toLowerCase())) candidates.push({ key: `mealie/${m.id}`, title: m.title });
@@ -883,6 +920,10 @@ async function suggestPlan(dates) {
 }
 
 // ---------- HTTP ----------
+function mealieStatus() {
+  const tok = mealieToken();
+  return { url: mealieUrl(), urlFromEnv: !mealieCfg.url && !!process.env.MEALIE_URL, tokenSet: !!tok, hint: tok ? '…' + tok.slice(-4) : '', tokenFromEnv: !mealieCfg.token && !!process.env.MEALIE_TOKEN };
+}
 function aiStatus() {
   const active = aiConfig();
   return {
@@ -961,7 +1002,8 @@ const EN_MSG = [
   [/^Die Spracherkennung hat zu lange gebraucht\.$/, 'Speech recognition took too long.'], [/^Spracherkennung \(Whisper\) nicht erreichbar\.$/, 'Speech recognition (Whisper) not reachable.'],
   [/^Keine Spracherkennung eingerichtet \(WHISPER_URL\)\.$/, 'No speech recognition set up (WHISPER_URL).'], [/^Aufnahme ist leer\.$/, 'The recording is empty.'],
   [/^Rezept braucht Titel und Zutaten\.$/, 'A recipe needs a title and ingredients.'],
-  [/^Mealie lehnt den Zugriff ab \(MEALIE_TOKEN prüfen\)\.$/, 'Mealie refuses access (check MEALIE_TOKEN).'], [/^Mealie nicht erreichbar\.$/, 'Mealie not reachable.'],
+  [/^Mealie lehnt den Zugriff ab.*$/, 'Mealie refuses access (check the token under More → Mealie).'], [/^Mealie nicht erreichbar\.$/, 'Mealie not reachable.'],
+  [/^Bitte eine Adresse mit http:\/\/ oder https:\/\/ eingeben\.$/, 'Please enter an address starting with http:// or https://.'],
   [/^Rezept nicht in Mealie gefunden\.$/, 'Recipe not found in Mealie.'], [/^Mealie antwortet mit Fehler (\d+)\.$/, 'Mealie answered with error $1.'],
   [/^Mealie ist nicht eingerichtet\.$/, 'Mealie is not set up.'], [/^Rezept wurde gelöscht\.$/, 'The recipe was deleted.'],
   [/^Noch keine bekannten Rezepte.*$/, 'No known recipes yet – save recipes or connect Mealie first.'],
@@ -1020,7 +1062,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': type, 'cache-control': cache });
       return res.end(await fs.readFile(path.join(__dirname, 'public', url.pathname.slice(1))));
     }
-    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!aiConfig(), mealie: !!MEALIE_URL, stt: !!(WHISPER_URL || WHISPER_GPU_URL) });
+    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!aiConfig(), mealie: !!mealieUrl(), stt: !!(WHISPER_URL || WHISPER_GPU_URL) });
     if (req.method === 'POST' && url.pathname === '/api/plan/ingredients') {
       const { dates } = await readBody(req, 10_000);
       return json(res, 200, await planIngredients(Array.isArray(dates) ? dates.slice(0, 31) : []));
@@ -1038,6 +1080,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/op') {
       const op = await readBody(req, 100_000);
+      if (op?.type === 'removeChecked' && state.items.some(i => i.checked)) await backup('vor-loeschen').catch(e => console.error('Sicherung fehlgeschlagen:', e.message));
       const before = snapshot();
       const changed = applyOp(state, op, ctx());
       if (changed || op.opId) { state.version++; await saveState(); broadcast(); }
@@ -1065,7 +1108,7 @@ const server = http.createServer(async (req, res) => {
         saved: recipes.map(r => ({ id: r.id, title: r.title, servings: r.servings || null, source: r.source || '', count: r.items.length, steps: r.steps?.length || 0 })),
         mealie: null
       };
-      if (MEALIE_URL) {
+      if (mealieUrl()) {
         try { out.mealie = await mealieList(); } catch (e) { out.mealieError = trMsg(e.message.includes('Mealie') ? e.message : 'Mealie nicht erreichbar.', req); }
       }
       return json(res, 200, out);
@@ -1073,7 +1116,7 @@ const server = http.createServer(async (req, res) => {
     let m = /^\/api\/recipes\/(saved|mealie)\/([\w-]{1,200})$/.exec(url.pathname);
     if (m && req.method === 'GET') {
       if (m[1] === 'mealie') {
-        if (!MEALIE_URL) return json(res, 404, { error: trMsg('Mealie ist nicht eingerichtet.', req) });
+        if (!mealieUrl()) return json(res, 404, { error: trMsg('Mealie ist nicht eingerichtet.', req) });
         return json(res, 200, await mealieRecipe(m[2]));
       }
       const r = recipes.find(x => x.id === m[2]);
@@ -1086,6 +1129,22 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/recipes') {
       const id = await storeRecipe(await readBody(req, 200_000));
       return json(res, 200, { ok: true, id });
+    }
+    if (url.pathname === '/api/mealie' && req.method === 'GET') return json(res, 200, mealieStatus());
+    if (url.pathname === '/api/mealie' && req.method === 'POST') {
+      const b = await readBody(req, 5000);
+      const next = { ...mealieCfg };
+      if (typeof b.url === 'string') {
+        const u = b.url.trim().replace(/\/+$/, '');
+        if (u && !/^https?:\/\/\S+$/i.test(u)) throw Object.assign(new Error('Bitte eine Adresse mit http:// oder https:// eingeben.'), { status: 400 });
+        next.url = u;
+      }
+      if (typeof b.token === 'string') next.token = b.token.trim(); // leer = gespeicherten Token löschen
+      const eff = { url: next.url || process.env.MEALIE_URL || '', token: next.token || process.env.MEALIE_TOKEN || '' };
+      let total = null;
+      if (eff.url) { const r = await mealie('/api/recipes?page=1&perPage=1', eff); total = r.total ?? r.items?.length ?? 0; }
+      mealieCfg = next; await saveMealie();
+      return json(res, 200, { ...mealieStatus(), total });
     }
     if (url.pathname === '/api/ai' && req.method === 'GET') return json(res, 200, aiStatus());
     if (url.pathname === '/api/ai' && req.method === 'POST') {
@@ -1145,7 +1204,10 @@ const server = http.createServer(async (req, res) => {
 
 await loadState();
 await loadAI();
+await loadMealie();
 await loadRecipes();
 await loadPush();
 updateYtdlp(); setInterval(updateYtdlp, 24 * 3600 * 1000).unref();
-server.listen(PORT, () => console.log(`ReelMeal läuft auf Port ${PORT} (KI: ${aiLabel() || 'aus'}, Mealie: ${MEALIE_URL || 'aus'}, Whisper: ${[WHISPER_GPU_URL && 'GPU ' + WHISPER_GPU_URL, WHISPER_URL && 'CPU ' + WHISPER_URL].filter(Boolean).join(' / ') || 'aus'})`));
+backup('start').catch(e => console.error('Sicherung fehlgeschlagen:', e.message));
+setInterval(() => backup().catch(e => console.error('Sicherung fehlgeschlagen:', e.message)), 3600 * 1000).unref();
+server.listen(PORT, () => console.log(`ReelMeal läuft auf Port ${PORT} (KI: ${aiLabel() || 'aus'}, Mealie: ${mealieUrl() || 'aus'}, Whisper: ${[WHISPER_GPU_URL && 'GPU ' + WHISPER_GPU_URL, WHISPER_URL && 'CPU ' + WHISPER_URL].filter(Boolean).join(' / ') || 'aus'})`));

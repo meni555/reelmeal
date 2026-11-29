@@ -1,7 +1,7 @@
 // Einkaufsliste: Anzeige, Hinzufügen (getippt wie gesprochen), Bearbeiten, Erledigt-Bereich, Einkaufsmodus, Teilen.
 import { GROUPS, classify, nameKey, orderedGroups } from '../shared/groups.js';
 import { parseTyped, guessTab } from '../shared/speech.js';
-import { $, $$, esc, rid, store, vibrate, icon, app, state, commit, onRender, onVisible, toast, snapshotItems, go } from './core.js';
+import { $, $$, esc, rid, store, vibrate, icon, app, state, commit, onRender, onVisible, toast, snapshotItems, go, ask } from './core.js';
 import { t, tg } from './i18n.js';
 
 const LISTS = ['lebensmittel', 'haushalt', 'sonstiges'];
@@ -78,11 +78,15 @@ $('#list').addEventListener('change', e => {
   } else recent.delete(id);
   commit({ type: 'toggle', id, checked: e.target.checked, market: app.market || undefined });
 });
-$('#list').addEventListener('click', e => {
+$('#list').addEventListener('click', async e => {
   const ed = e.target.closest('[data-edit]');
   if (ed) return openItem(ed.dataset.edit);
   const act = e.target.closest('[data-act]')?.dataset.act;
-  if (act === 'clear') removeChecked(t('erledigte Artikel gelöscht'), app.list);
+  if (act === 'clear') {
+    const n = state.items.filter(i => i.checked && i.tab === app.list).length;
+    if (n && await ask({ title: t('Erledigte löschen?'), text: t('{n} abgehakte Einträge in „{list}“ werden entfernt.', { n, list: LIST_LABEL[app.list] }), ok: t('Löschen'), danger: true }))
+      removeChecked(t('erledigte Artikel gelöscht'), app.list);
+  }
   if (act === 'reset') {
     const ids = state.items.filter(i => i.checked && i.tab === app.list).map(i => i.id);
     if (!ids.length) return;
@@ -222,7 +226,12 @@ $('#shopBtn').addEventListener('click', () => {
   if (!app.market && state.markets.length) toast(t('Tipp: oben den Markt wählen – die Liste sortiert sich nach dem Laufweg.'));
 });
 $('#shopPause').addEventListener('click', () => setShopping(false));
-$('#shopFinish').addEventListener('click', () => { removeChecked(t('erledigte Artikel entfernt')); setShopping(false); });
+$('#shopFinish').addEventListener('click', async () => {
+  const n = state.items.filter(i => i.checked).length;
+  if (n && !await ask({ title: t('Einkauf abschließen?'), text: t('{n} abgehakte Einträge werden von der Liste entfernt.', { n }), ok: t('Abschließen') })) return;
+  removeChecked(t('erledigte Artikel entfernt'));
+  setShopping(false);
+});
 
 // ---------- Teilen ----------
 // Auswahl, welche Listen als Text geteilt werden.

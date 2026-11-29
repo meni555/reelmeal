@@ -118,6 +118,17 @@
     </div>
 
     <div class="card form">
+      <h2>Mealie</h2>
+      <p class="hint">Rezepte aus deiner Mealie-Instanz unter „Rezepte“ anzeigen. Den Token in Mealie unter Profil → API-Tokens erzeugen.</p>
+      <label>Adresse<input type="url" id="mlUrl" placeholder="http://mealie.local:9925" autocomplete="off" spellcheck="false"></label>
+      <label>API-Token<input type="password" id="mlToken" autocomplete="off" spellcheck="false" maxlength="2000"></label>
+      <button class="linkbtn" id="mlTokenDel" type="button" hidden>Gespeicherten Token löschen</button>
+      <p class="hint" id="mlHint"></p>
+      <p class="msg" id="mlMsg"></p>
+      <button class="btn primary" id="mlSave" type="button">Prüfen und speichern</button>
+    </div>
+
+    <div class="card form">
       <h2>Märkte &amp; Laufweg</h2>
       <div class="line"><select id="mkSel" aria-label="Markt wählen"></select><button class="btn" id="mkAdd" type="button"><i data-icon="plus"></i>Neu</button></div>
       <label>Name<input type="text" id="mkName" maxlength="30"></label>
@@ -160,6 +171,16 @@
 </div>
 
 <div class="toast" id="toast" hidden role="status"><span id="toastText"></span><button id="toastBtn">Rückgängig</button></div>
+
+<!-- Rückfrage -->
+<dialog id="askDlg" class="ask">
+  <div class="dlg-head"><h3 tabindex="-1" autofocus id="askTitle"></h3></div>
+  <div class="dlg-body"><p id="askText"></p></div>
+  <div class="dlg-actions">
+    <button class="btn" id="askNo">Abbrechen</button>
+    <button class="btn primary" id="askYes"></button>
+  </div>
+</dialog>
 
 <!-- Teilen: Auswahl der Listen -->
 <dialog id="shareDlg">

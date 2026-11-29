@@ -136,10 +136,17 @@ The service worker (`public/sw.js`) always loads from the server first. Offline,
 
 The **Recipes** section shows two libraries:
 - **My recipes:** imported recipes saved with "Save to my recipes". They are stored in `data/recipes.json` together with their steps, and ingredients you deselected count as pantry staples next time.
-- **Mealie:** all recipes from Mealie (`MEALIE_URL`, e.g. `http://mealie.local:9925`). To enable it:
-  1. In Mealie, create a token under *Profile → API Tokens*.
-  2. Put it as `MEALIE_TOKEN=…` into the `.env` next to `docker-compose.yml`.
-  3. Run `docker compose up -d`.
+- **Mealie:** all recipes from your Mealie instance. Set the address and an API token in the app under
+  **More → Mealie** (create the token in Mealie under *Profile → API Tokens*). Both are stored in `data/mealie.json`
+  (mode 600), survive container rebuilds and are never sent back to the app. `MEALIE_URL` / `MEALIE_TOKEN` in `.env` are only defaults.
+
+## Backups
+
+The server keeps snapshots of the list in `data/backups/`: every hour (only if something changed), on every start
+and right before ticked items are deleted. They are kept for 7 days (`BACKUP_KEEP_DAYS`). Recipes are backed up hourly too.
+To restore, stop the container and copy the wanted `list-….json` over `data/list.json`.
+
+Deleting ticked items and finishing a shopping trip ask for confirmation first, and can still be undone for a few seconds.
 
 ## Push notifications
 
