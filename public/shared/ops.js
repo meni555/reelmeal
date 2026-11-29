@@ -99,7 +99,8 @@ function run(s, op, { now, newId }) {
     }
     case 'removeChecked': {
       const before = s.items.length;
-      s.items = s.items.filter(i => !i.checked);
+      const only = op.tab && Object.hasOwn(GROUPS, op.tab) ? op.tab : null; // optional: nur eine Liste
+      s.items = s.items.filter(i => !i.checked || (only && i.tab !== only));
       return s.items.length !== before;
     }
     case 'uncheckAll': {

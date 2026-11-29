@@ -31,7 +31,7 @@ const PUSH_DELAY = Number(process.env.PUSH_DELAY_SECONDS || 30) * 1000;
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:einkauf@example.com';
 
 // ---------- KI-Anbieter ----------
-// Wahl und API-Keys in data/ai.json (in der App unter ⚙️ änderbar); Umgebungsvariablen sind die Vorgabe.
+// Wahl und API-Keys in data/ai.json (in der App unter „Mehr“ änderbar); Umgebungsvariablen sind die Vorgabe.
 // Keys verlassen den Server nie – die App sieht nur, ob einer gesetzt ist, und die letzten 4 Zeichen.
 const PROVIDERS = {
   ollama: { label: 'Ollama', model: OLLAMA_MODEL },
@@ -148,7 +148,7 @@ Wenn auf dem Bild oder im Text kein Rezept zu erkennen ist, gib eine leere items
 
 // content: Liste aus {type:'text', text} und {type:'image', source:{data}}
 async function askAI(content, schema = ITEM_SCHEMA, system = SYSTEM, cfg = aiConfig()) {
-  if (!cfg) throw new Error('Keine KI-Anbindung eingerichtet (⚙️ → KI-Anbindung).');
+  if (!cfg) throw new Error('Keine KI-Anbindung eingerichtet (Mehr → KI-Anbindung).');
   if (cfg.provider === 'ollama') return askOllama(content, schema, system);
   if (cfg.provider === 'claude') return askClaude(content, schema, system, cfg);
   return askOpenAICompatible(content, schema, system, cfg);
@@ -288,7 +288,21 @@ function findRecipeJsonLd(html) {
   };
   while ((m = re.exec(html))) { try { walk(JSON.parse(m[1])); } catch {} }
   const r = out.find(x => Array.isArray(x.recipeIngredient) && x.recipeIngredient.length);
-  return r ? { title: clean(r.name, 200), servings: parseServings(r.recipeYield), ingredients: r.recipeIngredient.map(s => clean(s, 200)).filter(Boolean) } : null;
+  return r ? { title: clean(r.name, 200), servings: parseServings(r.recipeYield), ingredients: r.recipeIngredient.map(s => clean(s, 200)).filter(Boolean), steps: parseSteps(r.recipeInstructions) } : null;
+}
+
+// recipeInstructions: Text, Liste aus Texten, HowToStep oder HowToSection mit itemListElement
+function parseSteps(ins) {
+  const out = [];
+  const walk = x => {
+    if (!x) return;
+    if (typeof x === 'string') return x.split(/\n+/).forEach(t => out.push(t));
+    if (Array.isArray(x)) return x.forEach(walk);
+    if (x.itemListElement) return walk(x.itemListElement);
+    walk(x.text || x.name);
+  };
+  walk(ins);
+  return out.map(t => clean(htmlToText(String(t)), 500)).filter(t => t.length > 2).slice(0, 40);
 }
 
 function parseServings(y) {
@@ -342,16 +356,16 @@ async function importFromUrl(url) {
   const html = await fetchPage(url);
   const ld = findRecipeJsonLd(html);
   // Strukturierte Rezeptdaten direkt auswerten; nur Claude ist dabei besser als die Regeln
-  if (ld && !cloudAI()) return tidy({ title: ld.title, servings: ld.servings, items: ld.ingredients.map(splitIngredient) }, false);
+  if (ld && !cloudAI()) return { ...tidy({ title: ld.title, servings: ld.servings, items: ld.ingredients.map(splitIngredient) }, false), steps: ld.steps };
   if (!aiConfig()) throw new Error('Kein Rezept auf der Seite gefunden (für andere Seiten wird eine KI-Anbindung benötigt).');
   const source = ld
     ? `Rezept "${ld.title}" – Zutaten:\n${ld.ingredients.join('\n')}`
     : `Text einer Rezeptseite (${url}):\n\n${htmlToText(html).slice(0, cloudAI() ? 60000 : 15000)}`;
-  return { ...tidy(await askAI([{ type: 'text', text: source }]), cloudAI()), servings: ld?.servings || null };
+  return { ...tidy(await askAI([{ type: 'text', text: source }]), cloudAI()), servings: ld?.servings || null, steps: ld?.steps || [] };
 }
 
 async function importFromImage(dataUrl) {
-  if (!aiConfig()) throw new Error('Für den Screenshot-Import wird eine KI-Anbindung benötigt (⚙️ → KI-Anbindung).');
+  if (!aiConfig()) throw new Error('Für den Screenshot-Import wird eine KI-Anbindung benötigt (Mehr → KI-Anbindung).');
   const m = /^data:(image\/(?:png|jpeg|webp|gif));base64,(.+)$/s.exec(dataUrl || '');
   if (!m) throw new Error('Bild konnte nicht gelesen werden (PNG, JPEG, WebP oder GIF).');
   return tidy(await askAI([
@@ -471,7 +485,7 @@ async function loadVideo(url, progress = () => {}) {
       r = { ...tidy({ ...out, servings: out.servings || null }, cloudAI()), steps: (Array.isArray(out.steps) ? out.steps : []).map(x => clean(x, 500)).filter(Boolean).slice(0, 40) };
     } else {
       const items = ingredientsFromText(description);
-      if (items.length < 2) throw Object.assign(new Error('Im Video-Text steht keine Zutatenliste – um das Gesprochene auszuwerten, wird eine KI-Anbindung benötigt (⚙️ → KI-Anbindung).'), { status: 422 });
+      if (items.length < 2) throw Object.assign(new Error('Im Video-Text steht keine Zutatenliste – um das Gesprochene auszuwerten, wird eine KI-Anbindung benötigt (Mehr → KI-Anbindung).'), { status: 422 });
       r = { ...tidy({ title, items }, false), steps: [] };
     }
     if (!r.title) r.title = title;
@@ -646,10 +660,11 @@ function storeRecipe(body) {
   const servings = Number(body.servings) > 0 ? Math.round(Number(body.servings)) : null;
   const steps = Array.isArray(body.steps) ? body.steps.map(x => clean(x, 500)).filter(Boolean).slice(0, 40) : null;
   const existing = recipes.find(x => x.title.toLowerCase() === r.title.toLowerCase());
+  let id = existing?.id;
   if (existing) Object.assign(existing, { items: r.items, source, servings: servings || existing.servings || null, ...(steps?.length ? { steps } : {}) });
-  else recipes.push({ id: newId(), title: r.title, source, servings, items: r.items, ...(steps?.length ? { steps } : {}) });
+  else recipes.push({ id: id = newId(), title: r.title, source, servings, items: r.items, ...(steps?.length ? { steps } : {}), added: Date.now() });
   recipes.sort((a, b) => a.title.localeCompare(b.title, 'de'));
-  return saveRecipes();
+  return saveRecipes().then(() => id);
 }
 
 async function mealie(pathAndQuery) {
@@ -689,7 +704,8 @@ async function mealieRecipe(slug) {
     return text ? splitIngredient(text) : null;
   }).filter(Boolean);
   const servings = Number(r.recipeServings) || Number(r.recipeYieldQuantity) || parseServings(r.recipeYield);
-  return { ...tidy({ title: r.name, servings, items }, false), source: `mealie:${slug}` };
+  const steps = (r.recipeInstructions || []).map(x => clean(x.text || x.summary, 500)).filter(Boolean).slice(0, 40);
+  return { ...tidy({ title: r.name, servings, items }, false), steps, source: `mealie:${slug}` };
 }
 
 // ---------- Push-Benachrichtigungen ----------
@@ -939,6 +955,10 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
       return res.end(await fs.readFile(path.join(__dirname, 'public', 'index.html')));
     }
+    if (req.method === 'GET' && /^\/js\/[a-z]+\.js$/.test(url.pathname)) {
+      const file = await fs.readFile(path.join(__dirname, 'public', url.pathname.slice(1))).catch(() => null);
+      if (file) { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(file); }
+    }
     if (req.method === 'GET' && STATIC[url.pathname]) {
       const [type, cache] = STATIC[url.pathname];
       res.writeHead(200, { 'content-type': type, 'cache-control': cache });
@@ -985,7 +1005,10 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (req.method === 'GET' && url.pathname === '/api/recipes') {
-      const out = { saved: recipes.map(r => ({ id: r.id, title: r.title })), mealie: null };
+      const out = {
+        saved: recipes.map(r => ({ id: r.id, title: r.title, servings: r.servings || null, source: r.source || '', count: r.items.length, steps: r.steps?.length || 0 })),
+        mealie: null
+      };
       if (MEALIE_URL) {
         try { out.mealie = await mealieList(); } catch (e) { out.mealieError = e.message.includes('Mealie') ? e.message : 'Mealie nicht erreichbar.'; }
       }
@@ -1005,8 +1028,8 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/api/recipes') {
-      await storeRecipe(await readBody(req, 200_000));
-      return json(res, 200, { ok: true });
+      const id = await storeRecipe(await readBody(req, 200_000));
+      return json(res, 200, { ok: true, id });
     }
     if (url.pathname === '/api/ai' && req.method === 'GET') return json(res, 200, aiStatus());
     if (url.pathname === '/api/ai' && req.method === 'POST') {

@@ -53,6 +53,7 @@ function readNumber(tok) {
   if (/^\d+(\.\d+)?$/.test(t)) return Number(t);
   if (/^\d+\/\d+$/.test(t)) { const [a, b] = t.split('/'); return a / b; }
   if (t === '½') return .5;
+  if (/^\d+x$/i.test(t)) return Number(t.slice(0, -1)); // "3x"
   const times = /^(\d+|[a-zäöüß]+)mal$/i.exec(t); // "zweimal", "3mal"
   if (times) return /^\d+$/.test(times[1]) ? Number(times[1]) : wordNumber(times[1]);
   return wordNumber(tok);
@@ -150,6 +151,20 @@ export function parseSpoken(text, history) {
   });
   const out = new Map();
   for (const it of items) if (!out.has(nameKey(it.name))) out.set(nameKey(it.name), { name: it.name, note: noteOf(it) });
+  return [...out.values()];
+}
+
+// Getippte Eingabe ("2 l Milch, Butter; 500 g Hack"): nur an Komma/Semikolon/Zeilenumbruch trennen,
+// sonst wie gesprochen zerlegen. Ohne erkennbare Menge bleibt der Text unverändert der Name.
+export function parseTyped(text) {
+  const out = new Map();
+  for (const part of String(text || '').split(/(?<!\d),|,(?!\d)|[;\n]+/)) { // "1,5 l" nicht trennen
+    const raw = part.trim();
+    if (!raw) continue;
+    const p = parsePart(raw);
+    const it = p && p.name ? { name: p.name, note: noteOf(p) } : { name: cap(raw), note: '' };
+    if (!out.has(nameKey(it.name))) out.set(nameKey(it.name), it);
+  }
   return [...out.values()];
 }
 

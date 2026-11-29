@@ -2,8 +2,9 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2e6b3f">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#f4f5f1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1210" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Einkauf">
@@ -14,157 +15,231 @@
 <link rel="stylesheet" href="/app.css">
 <title>Wocheneinkauf</title>
 </head>
-<body>
+<body data-view="list">
 
-<header>
-  <h1>🛒 Wocheneinkauf</h1>
-  <div class="hdr-r">
-    <span class="status"><span id="progress"></span><span class="dot" id="dot" title="Verbindung"></span></span>
-    <button class="icon" id="shareBtn" aria-label="Liste teilen">📤</button>
-    <button class="icon" id="settingsBtn" aria-label="Einstellungen">⚙️</button>
+<header class="top">
+  <h1 id="viewTitle">Einkaufsliste</h1>
+  <span class="dot" id="dot" role="img" aria-label="Verbindung"></span>
+  <div class="top-actions">
+    <button class="icon-btn" id="shareBtn" data-only="list" aria-label="Liste teilen"><i data-icon="share"></i></button>
+    <button class="pill" id="shopBtn" data-only="list"><i data-icon="cart"></i>Einkaufen</button>
   </div>
 </header>
 
-<nav class="tabs">
-  <button data-tab="lebensmittel"><span><span class="ico">🥕 </span>Lebensmittel</span><span class="count" data-count="lebensmittel"></span></button>
-  <button data-tab="haushalt"><span><span class="ico">🧽 </span>Haushalt</span><span class="count" data-count="haushalt"></span></button>
-  <button data-tab="plan"><span><span class="ico">📅 </span>Essensplan</span><span class="count" id="planCount"></span></button>
-</nav>
+<main>
+  <!-- Liste -->
+  <section class="view" id="view-list">
+    <div class="seg big" id="listSeg" role="tablist" aria-label="Liste">
+      <button role="tab" data-list="lebensmittel">Lebensmittel<b data-open="lebensmittel"></b></button>
+      <button role="tab" data-list="haushalt">Haushalt<b data-open="haushalt"></b></button>
+    </div>
+    <div class="list-meta">
+      <span id="listInfo"></span>
+      <label class="market" title="Sortierung nach Laufweg im Markt"><i data-icon="store"></i><select id="marketSel" aria-label="Markt (Sortierung)"></select><i data-icon="chevron"></i></label>
+    </div>
+    <div id="list"></div>
+  </section>
 
-<section id="listView">
-  <div class="markets" id="markets" role="radiogroup" aria-label="Markt"></div>
-  <div class="toolbar">
-    <button class="btn" id="openImport"><span class="ico">📖 </span>Rezept</button>
-    <button class="btn" id="toggleEdit"><span class="ico">✏️ </span>Ändern</button>
-    <button class="btn" id="toggleShop"><span class="ico">🛒 </span>Einkaufen</button>
-  </div>
-  <p class="mode-hint" id="editHint" hidden>Antippen zum Bearbeiten · ✕ zum Löschen</p>
-  <main id="list"></main>
+  <!-- Essensplan -->
+  <section class="view" id="view-plan" hidden>
+    <div class="weeknav">
+      <button class="icon-btn boxed" id="prevWeek" aria-label="Vorherige Woche"><i data-icon="left"></i></button>
+      <div><b id="weekLabel"></b><small id="weekSub"></small></div>
+      <button class="icon-btn boxed" id="nextWeek" aria-label="Nächste Woche"><i data-icon="right"></i></button>
+    </div>
+    <div class="days" id="days"></div>
+    <div class="actions-row">
+      <button class="btn primary" id="weekToList"><i data-icon="cart"></i><span>Auf die Liste</span></button>
+      <button class="btn" id="suggestWeek"><i data-icon="sparkles"></i>Vorschlagen</button>
+    </div>
+    <p class="hint center">Tag antippen zum Planen · Zutaten werden auf die Portionen umgerechnet.</p>
+  </section>
 
-  <form class="add" id="addForm" autocomplete="off">
-    <input type="text" class="name" name="name" placeholder="Artikel hinzufügen …" required maxlength="120" enterkeyhint="done">
-    <button class="btn" type="button" id="openVoice" aria-label="Per Sprache hinzufügen">🎤</button>
-    <button class="btn primary" type="submit" aria-label="Hinzufügen">＋</button>
-    <input type="text" class="note" name="note" placeholder="Menge / Notiz" maxlength="200">
-    <select name="group" aria-label="Abteilung"></select>
-  </form>
-  <div class="sugg" id="sugg"></div>
-
-  <footer>
-    <button id="removeChecked">Erledigte löschen</button>
-    <button id="reset">Häkchen zurücksetzen</button>
-  </footer>
-  <div class="shopbar" id="shopBar" hidden><button class="btn primary" id="finishShop">✓ Einkauf abschließen</button></div>
-</section>
-
-<section id="planView" hidden>
-  <div class="weeknav">
-    <button class="icon" id="prevWeek" aria-label="Vorherige Woche">‹</button>
-    <div><b id="weekLabel"></b><small id="weekSub"></small></div>
-    <button class="icon" id="nextWeek" aria-label="Nächste Woche">›</button>
-  </div>
-  <div class="days" id="days"></div>
-  <div class="plan-actions">
-    <button class="btn primary" id="weekToList">🛒 Zutaten → Liste</button>
-    <button class="btn" id="suggestWeek">✨ Vorschlagen</button>
-  </div>
-  <p class="mode-hint" id="planMsg"></p>
-</section>
-
-<div class="toast" id="toast" hidden><span id="toastText"></span><button id="toastUndo">Rückgängig</button></div>
-
-<!-- Rezept-Import / Zutaten-Vorschau -->
-<dialog id="importDlg">
-  <div class="dlg-head">
-    <h3 tabindex="-1" autofocus id="impTitle">Rezept importieren</h3>
-    <button class="x" data-close aria-label="Schließen">✕</button>
-  </div>
-  <div class="dlg-body">
-    <div class="imp-src" id="impSrc">
-      <div class="known">
-        <label for="knownSel">Bekanntes Rezept</label>
-        <select id="knownSel"><option value="">Rezepte werden geladen …</option></select>
-        <small id="knownInfo" hidden></small>
-      </div>
-      <div class="or">oder neu importieren</div>
-      <div class="line">
-        <input type="url" id="impUrl" placeholder="Link: Rezeptseite, Reel oder Short" inputmode="url">
-        <button class="btn primary" id="impUrlBtn">Laden</button>
-      </div>
-      <div class="or">oder</div>
-      <button class="btn" id="impShotBtn">🖼️ Screenshot / Foto wählen</button>
+  <!-- Rezepte -->
+  <section class="view" id="view-recipes" hidden>
+    <div class="card import" id="impCard">
+      <h2>Neues Rezept</h2>
+      <p class="hint">Link zu einer Rezeptseite, einem Instagram-Reel oder YouTube-Short – oder ein Foto vom Rezept.</p>
+      <form class="line" id="impForm">
+        <input type="url" id="impUrl" placeholder="Link einfügen" inputmode="url" autocomplete="off">
+        <button class="btn primary" id="impGo" type="submit">Laden</button>
+      </form>
+      <button class="btn ghost" id="impShot" type="button"><i data-icon="image"></i>Foto oder Screenshot wählen</button>
       <input type="file" id="impFile" accept="image/*" hidden>
+      <p class="msg" id="impMsg" aria-live="polite"></p>
     </div>
-    <p class="msg" id="impMsg"></p>
-    <div class="preview" id="impPreview"></div>
-    <div class="opts" id="impOpts" hidden>
-      <label id="saveWrap"><input type="checkbox" id="impSave" checked> <span id="saveLabel">Als bekanntes Rezept merken</span></label>
-      <button class="linkbtn" id="impForget" type="button" hidden>Aus bekannten Rezepten entfernen</button>
+    <label class="search"><i data-icon="search"></i><input type="search" id="recSearch" placeholder="Rezepte durchsuchen" autocomplete="off"></label>
+    <div id="recList"></div>
+  </section>
+
+  <!-- Einstellungen -->
+  <section class="view" id="view-more" hidden>
+    <div class="card form">
+      <h2>Dieses Gerät</h2>
+      <label>Name – erscheint in Benachrichtigungen<input type="text" id="deviceName" maxlength="30" placeholder="z. B. Kim"></label>
+      <button class="btn" id="pushBtn" hidden></button>
+      <p class="hint" id="pushHint" hidden></p>
     </div>
+
+    <div class="card form">
+      <h2>Essensplan</h2>
+      <div class="stepper-row">
+        <span>Standard-Portionen</span>
+        <div class="stepper"><button type="button" class="icon-btn" data-sstep="-1" aria-label="weniger">−</button><b id="defServings">2</b><button type="button" class="icon-btn" data-sstep="1" aria-label="mehr">+</button></div>
+      </div>
+    </div>
+
+    <div class="card form">
+      <h2>KI-Anbindung</h2>
+      <p class="hint">Für Rezept-Import, Videos, Screenshots, Wochenvorschlag und Spracheingabe.</p>
+      <label>Anbieter<select id="aiProv">
+        <option value="auto">Automatisch</option>
+        <option value="ollama">Lokal (Ollama)</option>
+        <option value="claude">Claude (Anthropic)</option>
+        <option value="openai">OpenAI</option>
+        <option value="deepseek">DeepSeek</option>
+        <option value="off">Aus</option>
+      </select></label>
+      <div class="form" id="aiCloud" hidden>
+        <label>API-Key<input type="password" id="aiKey" autocomplete="off" spellcheck="false" maxlength="300"></label>
+        <button class="linkbtn" id="aiKeyDel" type="button" hidden>Gespeicherten Key löschen</button>
+        <label>Modell (leer = Standard)<input type="text" id="aiModel" autocomplete="off" spellcheck="false" maxlength="100"></label>
+      </div>
+      <p class="hint" id="aiHint"></p>
+      <p class="msg" id="aiMsg"></p>
+      <div class="line two">
+        <button class="btn" id="aiTest" type="button">Testen</button>
+        <button class="btn primary" id="aiSave" type="button">Speichern</button>
+      </div>
+    </div>
+
+    <div class="card form">
+      <h2>Märkte &amp; Laufweg</h2>
+      <div class="line"><select id="mkSel" aria-label="Markt wählen"></select><button class="btn" id="mkAdd" type="button"><i data-icon="plus"></i>Neu</button></div>
+      <label>Name<input type="text" id="mkName" maxlength="30"></label>
+      <div class="seg small" id="mkTabs"><button type="button" data-mtab="lebensmittel" class="on">Lebensmittel</button><button type="button" data-mtab="haushalt">Haushalt</button></div>
+      <p class="hint">Reihenfolge so, wie du durch den Markt läufst:</p>
+      <ol class="order" id="mkOrder"></ol>
+      <button class="btn" id="mkLearn" type="button" hidden></button>
+      <div class="line two">
+        <button class="btn danger" id="mkDel" type="button">Markt löschen</button>
+        <button class="btn primary" id="mkSave" type="button">Speichern</button>
+      </div>
+    </div>
+
+    <div class="card form">
+      <h2>Verbindung</h2>
+      <p class="conn" id="connInfo"></p>
+    </div>
+  </section>
+</main>
+
+<!-- Unten: Vorschläge, Eingabe, Einkaufsleiste, Navigation -->
+<div class="dock" id="dock">
+  <div class="sugg" id="sugg" aria-label="Vorschläge"></div>
+  <form class="composer" id="composer" autocomplete="off">
+    <input type="text" id="addInput" placeholder="Artikel hinzufügen …" enterkeyhint="done" maxlength="300" aria-label="Artikel hinzufügen">
+    <button type="button" class="icon-btn" id="voiceBtn" aria-label="Per Sprache hinzufügen"><i data-icon="mic"></i></button>
+    <button type="submit" class="icon-btn primary" aria-label="Hinzufügen"><i data-icon="plus"></i></button>
+  </form>
+  <div class="shopbar" id="shopBar">
+    <div class="shop-info"><b id="shopTitle"></b><small id="shopSub"></small></div>
+    <button class="icon-btn boxed" id="shopPause" aria-label="Einkaufsmodus verlassen"><i data-icon="pause"></i></button>
+    <button class="btn primary" id="shopFinish">Abschließen</button>
   </div>
-  <div class="dlg-actions" id="impActions" hidden>
-    <button class="btn" data-close>Schließen</button>
-    <button class="btn primary" id="impAdd">Hinzufügen</button>
+  <nav class="tabbar" id="tabbar" aria-label="Bereiche">
+    <button data-view="list"><i data-icon="cart"></i><span>Liste</span><b class="badge" id="listBadge"></b></button>
+    <button data-view="plan"><i data-icon="calendar"></i><span>Plan</span></button>
+    <button data-view="recipes"><i data-icon="book"></i><span>Rezepte</span></button>
+    <button data-view="more"><i data-icon="sliders"></i><span>Mehr</span></button>
+  </nav>
+</div>
+
+<div class="toast" id="toast" hidden role="status"><span id="toastText"></span><button id="toastBtn">Rückgängig</button></div>
+
+<!-- Artikel bearbeiten -->
+<dialog id="itemDlg">
+  <div class="dlg-head"><h3 tabindex="-1" autofocus>Artikel bearbeiten</h3><button class="icon-btn" data-close aria-label="Schließen"><i data-icon="x"></i></button></div>
+  <form class="dlg-body form" id="itemForm" method="dialog">
+    <label>Name<input type="text" name="name" required maxlength="120"></label>
+    <label>Menge / Notiz<input type="text" name="note" maxlength="200" placeholder="z. B. 500 g"></label>
+    <div class="seg small" id="itemTab"><button type="button" data-t="lebensmittel">Lebensmittel</button><button type="button" data-t="haushalt">Haushalt</button></div>
+    <label>Abteilung<select name="group"></select></label>
+  </form>
+  <div class="dlg-actions">
+    <button class="btn danger" id="itemDelete"><i data-icon="trash"></i>Löschen</button>
+    <button class="btn primary" id="itemSave">Speichern</button>
   </div>
 </dialog>
 
 <!-- Spracheingabe -->
 <dialog id="voiceDlg">
-  <div class="dlg-head">
-    <h3 tabindex="-1" autofocus>Per Sprache hinzufügen</h3>
-    <button class="x" data-close aria-label="Schließen">✕</button>
-  </div>
+  <div class="dlg-head"><h3 tabindex="-1" autofocus>Per Sprache hinzufügen</h3><button class="icon-btn" data-close aria-label="Schließen"><i data-icon="x"></i></button></div>
   <div class="dlg-body">
     <div class="voice-src" id="voiceSrc">
-      <button class="mic" id="micBtn" type="button"><span class="mic-ico">🎤</span><span id="micLabel">Tippen und sprechen</span></button>
-      <p class="hint" id="micHint">z. B. „zwei Liter Milch, 500 Gramm Hack und Spülmittel“</p>
-      <textarea id="voiceText" rows="3" maxlength="2000" placeholder="Hier erscheint nach der Aufnahme, was du gesagt hast – du kannst auch tippen oder korrigieren"></textarea>
+      <button class="mic" id="micBtn" type="button"><i data-icon="mic"></i><span id="micLabel">Tippen und sprechen</span></button>
+      <p class="hint" id="micHint"></p>
+      <textarea id="voiceText" rows="3" maxlength="2000" placeholder="Hier erscheint, was du gesagt hast – du kannst auch tippen oder korrigieren"></textarea>
     </div>
     <p class="msg" id="voiceMsg"></p>
-    <div class="preview voice" id="voicePreview"></div>
+    <div class="voice-preview" id="voicePreview"></div>
   </div>
   <div class="dlg-actions">
-    <button class="btn" id="voiceBack" hidden>↺ Neu sprechen</button>
+    <button class="btn" id="voiceBack" hidden>Neu sprechen</button>
     <button class="btn primary" id="voiceGo" disabled>Artikel erkennen</button>
     <button class="btn primary" id="voiceAdd" hidden>Hinzufügen</button>
   </div>
 </dialog>
 
-<!-- Artikel bearbeiten -->
-<dialog id="editDlg">
+<!-- Rezept (Import, gemerkt, Mealie, Zutaten aus dem Plan) -->
+<dialog id="recipeDlg" class="tall">
   <div class="dlg-head">
-    <h3 tabindex="-1" autofocus>Artikel bearbeiten</h3>
-    <button class="x" data-close aria-label="Schließen">✕</button>
+    <h3 tabindex="-1" autofocus id="rTitle">Rezept</h3>
+    <button class="icon-btn" id="rDelete" aria-label="Rezept löschen" hidden><i data-icon="trash"></i></button>
+    <button class="icon-btn" data-close aria-label="Schließen"><i data-icon="x"></i></button>
   </div>
-  <form class="dlg-body form" id="editForm" method="dialog">
-    <label>Name<input type="text" name="name" required maxlength="120"></label>
-    <label>Menge / Notiz<input type="text" name="note" maxlength="200"></label>
-    <label>Liste<select name="tab"><option value="lebensmittel">Lebensmittel</option><option value="haushalt">Haushalt</option></select></label>
-    <label>Abteilung<select name="group"></select></label>
-  </form>
+  <div class="dlg-body">
+    <p class="r-meta" id="rMeta"></p>
+    <div class="r-intro" id="rIntro"></div>
+    <div class="stepper-row r-serv" id="rServRow" hidden>
+      <span><i data-icon="users"></i>Portionen <small id="rServBase"></small></span>
+      <div class="stepper"><button type="button" class="icon-btn" data-rstep="-1" aria-label="weniger">−</button><b id="rServ">2</b><button type="button" class="icon-btn" data-rstep="1" aria-label="mehr">+</button></div>
+    </div>
+    <div class="r-ing-head"><h4>Zutaten</h4><button class="linkbtn plain" id="rToggleAll" type="button"></button></div>
+    <div class="group" id="rItems"></div>
+    <p class="hint" id="rItemsHint">Abgewählt: Vorräte und was schon auf der Liste steht.</p>
+    <details class="fold" id="rStepsBox"><summary>Zubereitung <span id="rStepsN"></span></summary><ol id="rSteps"></ol></details>
+    <details class="fold" id="rTransBox"><summary>Mitschrift des Videos</summary><p id="rTrans"></p></details>
+    <label class="check-row" id="rSaveRow"><input type="checkbox" id="rSave"><span id="rSaveLabel">In meinen Rezepten speichern</span></label>
+    <p class="msg" id="rMsg"></p>
+  </div>
   <div class="dlg-actions">
-    <button class="btn danger" id="editDelete">Löschen</button>
-    <button class="btn primary" id="editSave">Speichern</button>
+    <button class="btn" id="rPlan"><i data-icon="calendar"></i>Planen</button>
+    <button class="btn primary" id="rAdd">Auf die Liste</button>
   </div>
 </dialog>
 
-<!-- Essen planen -->
+<!-- Tag für ein Rezept wählen -->
+<dialog id="dayDlg">
+  <div class="dlg-head"><h3 tabindex="-1" autofocus id="dayTitle">Für welchen Tag?</h3><button class="icon-btn" data-close aria-label="Schließen"><i data-icon="x"></i></button></div>
+  <div class="dlg-body"><div class="days" id="dayList"></div></div>
+</dialog>
+
+<!-- Tag im Essensplan -->
 <dialog id="mealDlg">
-  <div class="dlg-head">
-    <h3 tabindex="-1" autofocus id="mealTitle">Essen planen</h3>
-    <button class="x" data-close aria-label="Schließen">✕</button>
-  </div>
+  <div class="dlg-head"><h3 tabindex="-1" autofocus id="mealTitle">Essen planen</h3><button class="icon-btn" data-close aria-label="Schließen"><i data-icon="x"></i></button></div>
   <div class="dlg-body form">
-    <label>Bekanntes Rezept<select id="mealRecipe"><option value="">Rezepte werden geladen …</option></select></label>
+    <label>Rezept<select id="mealRecipe"><option value="">Rezepte werden geladen …</option></select></label>
     <small class="hint" id="mealInfo" hidden></small>
+    <button class="linkbtn plain" id="mealView" type="button" hidden>Rezept ansehen</button>
     <div class="or">oder</div>
     <label>Eigener Eintrag<input type="text" id="mealText" placeholder="z. B. Pizza bestellen, Reste …" maxlength="120"></label>
     <div class="stepper-row">
       <span>Portionen</span>
-      <div class="stepper"><button type="button" class="icon" data-step="-1" aria-label="weniger">−</button><b id="mealServings">2</b><button type="button" class="icon" data-step="1" aria-label="mehr">+</button></div>
+      <div class="stepper"><button type="button" class="icon-btn" data-step="-1" aria-label="weniger">−</button><b id="mealServings">2</b><button type="button" class="icon-btn" data-step="1" aria-label="mehr">+</button></div>
     </div>
     <p class="hint" id="mealState" hidden></p>
-    <button class="btn" id="mealToList" hidden>🛒 Zutaten dieses Tages → Liste</button>
+    <button class="btn" id="mealToList" hidden><i data-icon="cart"></i><span>Zutaten dieses Tages auf die Liste</span></button>
   </div>
   <div class="dlg-actions">
     <button class="btn danger" id="mealDelete">Entfernen</button>
@@ -174,71 +249,14 @@
 
 <!-- Wochenvorschlag -->
 <dialog id="suggestDlg">
-  <div class="dlg-head">
-    <h3 tabindex="-1" autofocus>Vorschlag für die Woche</h3>
-    <button class="x" data-close aria-label="Schließen">✕</button>
-  </div>
+  <div class="dlg-head"><h3 tabindex="-1" autofocus>Vorschlag für die Woche</h3><button class="icon-btn" data-close aria-label="Schließen"><i data-icon="x"></i></button></div>
   <div class="dlg-body">
     <p class="msg" id="suggestMsg"></p>
-    <div class="preview" id="suggestList"></div>
+    <div class="group" id="suggestList" hidden></div>
   </div>
   <div class="dlg-actions" id="suggestActions" hidden>
-    <button class="btn" id="suggestAgain">🔄 Neu würfeln</button>
+    <button class="btn" id="suggestAgain">Neu würfeln</button>
     <button class="btn primary" id="suggestTake">Übernehmen</button>
-  </div>
-</dialog>
-
-<!-- Einstellungen -->
-<dialog id="settingsDlg">
-  <div class="dlg-head">
-    <h3 tabindex="-1" autofocus>Einstellungen</h3>
-    <button class="x" data-close aria-label="Schließen">✕</button>
-  </div>
-  <div class="dlg-body form">
-    <h4>Dieses Gerät</h4>
-    <label>Name (erscheint in Benachrichtigungen)<input type="text" id="deviceName" maxlength="30" placeholder="z. B. Kim"></label>
-    <button class="btn" id="pushBtn" hidden>🔕 Benachrichtigungen an</button>
-    <p class="hint" id="pushHint" hidden></p>
-
-    <h4>Essensplan</h4>
-    <div class="stepper-row">
-      <span>Standard-Portionen</span>
-      <div class="stepper"><button type="button" class="icon" data-sstep="-1" aria-label="weniger">−</button><b id="defServings">2</b><button type="button" class="icon" data-sstep="1" aria-label="mehr">+</button></div>
-    </div>
-
-    <h4>KI-Anbindung</h4>
-    <p class="hint">Für Rezept-Import, Screenshots, Wochenvorschlag und Spracheingabe.</p>
-    <label>Anbieter<select id="aiProv">
-      <option value="auto">Automatisch</option>
-      <option value="ollama">Lokal (Ollama)</option>
-      <option value="claude">Claude (Anthropic)</option>
-      <option value="openai">OpenAI</option>
-      <option value="deepseek">DeepSeek</option>
-      <option value="off">Aus</option>
-    </select></label>
-    <div class="form" id="aiCloud" hidden>
-      <label>API-Key<input type="password" id="aiKey" autocomplete="off" spellcheck="false" maxlength="300"></label>
-      <button class="linkbtn" id="aiKeyDel" type="button" hidden>Gespeicherten Key löschen</button>
-      <label>Modell (leer = Standard)<input type="text" id="aiModel" autocomplete="off" spellcheck="false" maxlength="100"></label>
-    </div>
-    <p class="hint" id="aiHint"></p>
-    <p class="msg" id="aiMsg"></p>
-    <div class="line two">
-      <button class="btn" id="aiTest" type="button">Testen</button>
-      <button class="btn primary" id="aiSave" type="button">KI speichern</button>
-    </div>
-
-    <h4>Märkte</h4>
-    <div class="line"><select id="mkSel" aria-label="Markt wählen"></select><button class="btn" id="mkAdd" type="button">＋ Neu</button></div>
-    <label>Name<input type="text" id="mkName" maxlength="30"></label>
-    <div class="seg" id="mkTabs"><button type="button" data-mtab="lebensmittel" class="on">Lebensmittel</button><button type="button" data-mtab="haushalt">Haushalt</button></div>
-    <p class="hint">Reihenfolge so, wie du durch den Markt läufst:</p>
-    <ol class="order" id="mkOrder"></ol>
-    <button class="btn" id="mkLearn" type="button" hidden></button>
-    <div class="line">
-      <button class="btn danger" id="mkDel" type="button">Markt löschen</button>
-      <button class="btn primary" id="mkSave" type="button">Märkte speichern</button>
-    </div>
   </div>
 </dialog>
 

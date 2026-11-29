@@ -1,10 +1,16 @@
 # Einkauf
 
-Gemeinsame Einkaufsliste zum Abhaken.
+Gemeinsame Einkaufsliste zum Abhaken – mit Essensplan und Rezepten. Navigation unten: **Liste · Plan · Rezepte · Mehr**.
 
-- Häkchen und Artikel werden zwischen allen Geräten live synchronisiert
-- Eigene Artikel hinzufügen; im Modus „Bearbeiten“ einzelne Artikel löschen
-- Rezept-Import per Link, Reel/Short oder Screenshot: Zutaten werden als Vorschau angezeigt, Vorräte (Salz, Öl …) sind abgewählt
+- **Liste:** Lebensmittel/Haushalt umschalten, Markt-Sortierung, Eingabezeile unten („2 l Milch, Butter, 500 g Hack“ →
+  drei Artikel mit Menge, Liste und Abteilung), 🎤 Spracheingabe. Antippen = abhaken, ✎ = bearbeiten/löschen.
+  Abgehaktes wandert nach einer Sekunde in „Erledigt“ (dort Zurücksetzen/Löschen).
+- **Plan:** Woche mit einem Essen pro Tag, Zutaten auf die Portionen umgerechnet auf die Liste, Wochenvorschlag.
+- **Rezepte:** Import per Link, Reel/Short oder Foto; Bibliothek (gemerkt + Mealie) mit Suche. Ein Rezept-Blatt für
+  alles: Portionen umrechnen, Zutaten abwählen (Vorräte und was schon drauf steht sind abgewählt), Zubereitung,
+  „Auf die Liste“, „Planen“ (Tag wählen), Löschen.
+- **Mehr:** Gerätename, Benachrichtigungen, Standard-Portionen, KI-Anbindung, Märkte & Laufweg, Verbindung.
+- Alles wird zwischen den Geräten live synchronisiert und funktioniert offline (Änderungen werden nachgesendet).
 
 ## Betrieb
 
@@ -26,7 +32,7 @@ Die Abteilungen werden per Stichwortliste zugeordnet (`GROUP_WORDS` in `server.j
 
 ### KI-Anbieter
 
-In der App unter ⚙️ → **KI-Anbindung**: Automatisch, Lokal (Ollama), Claude, OpenAI, DeepSeek oder Aus – mit API-Key
+In der App unter **Mehr → KI-Anbindung**: Automatisch, Lokal (Ollama), Claude, OpenAI, DeepSeek oder Aus – mit API-Key
 und optional eigenem Modell (Standard: `claude-opus-5-5`, `gpt-5-mini`, `deepseek-chat`). „Testen“ prüft die Eingabe,
 bevor sie gespeichert wird. Die Keys liegen nur in `data/ai.json` (Rechte 600) und werden der App nie zurückgegeben –
 dort erscheinen nur die letzten 4 Zeichen. Wer die App erreicht, kann den Anbieter wechseln, aber keinen Key auslesen.
@@ -75,15 +81,15 @@ node server.js   # http://localhost:8080
 Android/Chrome „Zum Startbildschirm hinzufügen“ bzw. „App installieren“, iOS/Safari „Teilen → Zum Home-Bildschirm“.
 Der Service Worker (`public/sw.js`) lädt immer zuerst vom Server und zeigt offline die zuletzt geladene Liste.
 
-## Bekannte Rezepte & Mealie
+## Rezepte & Mealie
 
-Im Import-Dialog gibt es oben ein Dropdown „Bekanntes Rezept“. Es zeigt:
-- **Gemerkt** – importierte Rezepte, bei denen „Als bekanntes Rezept merken“ angehakt war (gespeichert in `data/recipes.json`, inkl. gewählter Abteilungen; abgewählte Zutaten gelten beim nächsten Mal als Vorrat).
+Der Bereich **Rezepte** zeigt:
+- **Meine Rezepte** – importierte Rezepte mit „In meinen Rezepten speichern“ (gespeichert in `data/recipes.json`, inkl. Zubereitung; abgewählte Zutaten gelten beim nächsten Mal als Vorrat).
 - **Mealie** – alle Rezepte aus Mealie (`MEALIE_URL`, Standard `http://mealie.local:9925`). Dafür in Mealie unter *Profil → API-Tokens* einen Token erzeugen und als `MEALIE_TOKEN=…` in die `.env` neben der `docker-compose.yml` schreiben, dann `docker compose up -d`.
 
 ## Push-Benachrichtigungen
 
-Unten auf der Seite „🔕 Benachrichtigungen an“ tippen (auf dem iPhone nur in der installierten App).
+Unter **Mehr → Dieses Gerät → Benachrichtigungen einschalten** (auf dem iPhone nur in der installierten App).
 Änderungen anderer Geräte (hinzugefügt, abgehakt, wieder offen, entfernt) werden gesammelt: Jede Änderung startet
 einen 30-Sekunden-Timer neu (`PUSH_DELAY_SECONDS`), erst wenn er abläuft, geht eine einzige Nachricht raus.
 Wer selbst geändert hat, bekommt keine Nachricht; was sich innerhalb des Fensters aufhebt (hinzugefügt und wieder gelöscht), wird nicht gemeldet.
@@ -120,13 +126,20 @@ was schon auf der Liste steht. „Vorschlagen“ füllt freie Tage aus den bekan
 
 ## Märkte, Einkaufsmodus & Co.
 
-- **Märkte** (Aldi, Lidl, Rewe, Edeka, eigene): Auswahl oben in der Liste, Abteilungen in Laufweg-Reihenfolge.
-  Reihenfolge unter ⚙️ änderbar; nach ≥ 2 Einkäufen mit gewähltem Markt wird eine gelernte Reihenfolge angeboten.
-- **Einkaufsmodus**: Offenes zuerst, fertige Abteilungen nach unten, Bildschirm bleibt an, „Einkauf abschließen“.
-- **Offline**: Änderungen werden auf dem Gerät gespeichert und nachgesendet (Punkt oben orange = wartet).
-- **Ändern**: Artikel antippen → Name, Menge, Abteilung, Liste. Gelernte Abteilungen gelten künftig für den Artikel.
+- **Märkte** (Aldi, Lidl, Rewe, Edeka, eigene): Auswahl über der Liste, Abteilungen in Laufweg-Reihenfolge.
+  Reihenfolge unter **Mehr** änderbar; nach ≥ 2 Einkäufen mit gewähltem Markt wird eine gelernte Reihenfolge angeboten.
+- **Einkaufen** (Knopf oben): größere Zeilen, Bildschirm bleibt an, statt Eingabe und Navigation eine Leiste
+  „Im Markt · n offen“ mit **Abschließen** (entfernt Erledigtes, rückgängig machbar) und Pause.
+- **Offline**: Änderungen werden auf dem Gerät gespeichert und nachgesendet (Punkt neben dem Titel orange = wartet).
+- **Bearbeiten**: ✎ in der Zeile → Name, Menge, Liste, Abteilung, Löschen. Gelernte Abteilungen gelten künftig für den Artikel.
 - **Doppelte**: Steht ein Artikel offen auf der Liste, wird nur die Menge ergänzt (gleiche Einheiten werden addiert).
-- **Vorschläge**: häufig gekaufte Artikel als Chips unter dem Eingabefeld.
-- **Rückgängig** nach Löschen/Abschließen/Zurücksetzen, **Gerätenamen** in Push-Nachrichten, **📤 Teilen** als Text.
+- **Vorschläge**: beim Tippen erscheinen häufig gekaufte bzw. passende Artikel als Chips über dem Eingabefeld.
+- **Rückgängig** nach Hinzufügen/Löschen/Abschließen/Zurücksetzen/Planen, **Gerätenamen** in Push-Nachrichten, **Teilen** als Text.
 
-Gemeinsame Logik (Abteilungen, Mengen, Änderungen) liegt in `public/shared/` und läuft auf Server und Gerät.
+### Aufbau
+
+- `server.js` – HTTP-Server, Sync (SSE), KI, Whisper, Video-Import, Mealie, Push.
+- `public/shared/` – gemeinsame Logik für Server und Gerät: Änderungen (`ops.js`), Abteilungen (`groups.js`),
+  Mengen (`qty.js`), Eingabe-Parser für Getipptes und Gesprochenes (`speech.js`).
+- `public/js/` – App-Module: `core` (Zustand, Sync, Navigation, Toast), `list`, `recipes`, `plan`, `voice`, `settings`;
+  `public/app.js` startet sie. Hintergrund zum Redesign: `docs/REDESIGN.md`.
