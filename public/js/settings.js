@@ -1,6 +1,6 @@
 // Einstellungen („Mehr“): Gerät + Push, Standard-Portionen, KI-Anbindung, Märkte & Laufweg, Verbindung.
 import { GROUPS, orderedGroups, learnedOrder } from '../shared/groups.js';
-import { $, $$, esc, rid, icon, app, state, device, commit, onEnter, toast, api, getJSON, updateDot } from './core.js';
+import { $, $$, esc, rid, icon, app, state, device, commit, onEnter, toast, api, getJSON, updateDot, store } from './core.js';
 import { invalidateKnown } from './recipes.js';
 import { t, tg, LANG_PREF, fmtNum } from './i18n.js';
 
@@ -17,7 +17,7 @@ onEnter('more', () => {
 
 // Sprache: gilt nur für dieses Gerät, Neustart übersetzt alles
 $('#langSel').addEventListener('change', function () {
-  try { localStorage.setItem('einkauf-lang', JSON.stringify(this.value)); } catch {}
+  store.set('lang', this.value);
   location.reload();
 });
 $('#deviceName').addEventListener('change', function () { commit({ type: 'device', device, name: this.value.trim() }); toast(t('Gerätename gespeichert')); });

@@ -3,16 +3,14 @@
 // in einer Warteschlange gespeichert und gesendet, sobald Verbindung besteht.
 import { applyOp, normalize } from '../shared/ops.js';
 import { t, LANG, LOCALE, translateDom } from './i18n.js';
+import { store } from './store.js';
 
 export const $ = (s, root = document) => root.querySelector(s);
 export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 export const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 export const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-export const store = {
-  get(k, d) { try { const v = localStorage.getItem('einkauf-' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('einkauf-' + k, JSON.stringify(v)); } catch {} }
-};
+export { store };
 export const vibrate = () => { try { navigator.vibrate && navigator.vibrate(10); } catch {} };
 export const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 export const fmtDay = (d, o) => (typeof d === 'string' ? new Date(d + 'T12:00') : d).toLocaleDateString(LOCALE, o);

@@ -1,7 +1,8 @@
 // Sprache der Oberfläche: Deutsch (Quelltexte) oder Englisch. Wahl unter „Mehr“, sonst nach Browsersprache.
 // t('deutscher Text', {n}) liefert die Übersetzung; Abteilungen sind Daten (bleiben deutsch gespeichert) und werden
 // nur für die Anzeige übersetzt (tg).
-const pref = (() => { try { return JSON.parse(localStorage.getItem('einkauf-lang')); } catch { return null; } })();
+import { store } from './store.js';
+const pref = store.get('lang', null);
 export const LANG_PREF = pref === 'de' || pref === 'en' ? pref : 'auto';
 export const LANG = LANG_PREF !== 'auto' ? LANG_PREF : /^de\b/i.test(navigator.language || '') ? 'de' : 'en';
 export const LOCALE = LANG === 'de' ? 'de-DE' : 'en-GB';

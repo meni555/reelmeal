@@ -28,7 +28,7 @@ const MEALIE_TOKEN = process.env.MEALIE_TOKEN || '';
 const RECIPES_FILE = path.join(DATA_DIR, 'recipes.json');
 const PUSH_FILE = path.join(DATA_DIR, 'push.json');
 const PUSH_DELAY = Number(process.env.PUSH_DELAY_SECONDS || 30) * 1000;
-const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:einkauf@example.com';
+const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:reelmeal@example.com';
 
 // ---------- KI-Anbieter ----------
 // Wahl und API-Keys in data/ai.json (in der App unter „Mehr“ änderbar); Umgebungsvariablen sind die Vorgabe.
@@ -1144,4 +1144,4 @@ await loadAI();
 await loadRecipes();
 await loadPush();
 updateYtdlp(); setInterval(updateYtdlp, 24 * 3600 * 1000).unref();
-server.listen(PORT, () => console.log(`Einkaufsliste läuft auf Port ${PORT} (KI: ${aiLabel() || 'aus'}, Mealie: ${MEALIE_URL || 'aus'}, Whisper: ${[WHISPER_GPU_URL && 'GPU ' + WHISPER_GPU_URL, WHISPER_URL && 'CPU ' + WHISPER_URL].filter(Boolean).join(' / ') || 'aus'})`));
+server.listen(PORT, () => console.log(`ReelMeal läuft auf Port ${PORT} (KI: ${aiLabel() || 'aus'}, Mealie: ${MEALIE_URL || 'aus'}, Whisper: ${[WHISPER_GPU_URL && 'GPU ' + WHISPER_GPU_URL, WHISPER_URL && 'CPU ' + WHISPER_URL].filter(Boolean).join(' / ') || 'aus'})`));

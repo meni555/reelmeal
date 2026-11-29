@@ -106,8 +106,8 @@ Instagram serves some Reels only to logged-in users. In that case, put a `cookie
 ## Building the image
 
 ```sh
-docker build -t registry.example.com/you/einkauf:latest .
-docker push registry.example.com/you/einkauf:latest
+docker build -t registry.example.com/you/reelmeal:latest .
+docker push registry.example.com/you/reelmeal:latest
 ```
 
 ## Local development
@@ -151,13 +151,13 @@ VAPID keys and subscriptions are stored in `data/push.json`.
 The recording goes to your own server and is transcribed there with
 [whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice) (faster-whisper). Nothing is sent to Google or similar services.
 
-- **GPU** (`einkauf-whisper-gpu`, `large-v3-turbo`, int8, ~1.2 GB VRAM, ~1.5 s): used when the GPU is free.
+- **GPU** (`reelmeal-whisper-gpu`, `large-v3-turbo`, int8, ~1.2 GB VRAM, ~1.5 s): used when the GPU is free.
   The model is unloaded from VRAM after 5 minutes without use.
-- **CPU** (`einkauf-whisper`, `small`, ~6 s): used when the GPU is busy (≥ `GPU_BUSY_UTIL`, default 40 %),
+- **CPU** (`reelmeal-whisper`, `small`, ~6 s): used when the GPU is busy (≥ `GPU_BUSY_UTIL`, default 40 %),
   has too little free VRAM (< `GPU_MIN_FREE_MB`, default 1500) or returns an error.
 - **The GPU check:**
   - The app container runs `nvidia-smi`. It needs only the NVIDIA `utility` capability, no compute, which is why the image is based on `node:22-slim` rather than Alpine.
-  - The log shows every decision (`docker logs einkauf | grep Whisper`), and the app shows it below the transcript.
+  - The log shows every decision (`docker logs reelmeal | grep Whisper`), and the app shows it below the transcript.
 - **Models:** set with `WHISPER_GPU_MODEL` / `WHISPER_MODEL` in `.env`. The most frequent items from your history are passed to Whisper as a vocabulary hint.
 
 The server then splits the text into items using rules, or the AI when a cloud provider is selected (`VOICE_AI=off` turns that off). It handles:

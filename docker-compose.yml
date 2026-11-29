@@ -1,7 +1,7 @@
 services:
-  einkauf:
-    image: registry.example.com/you/einkauf:latest
-    container_name: einkauf
+  reelmeal:
+    image: registry.example.com/you/reelmeal:latest
+    container_name: reelmeal
     restart: unless-stopped
     ports:
       - "8090:8080"
@@ -12,8 +12,8 @@ services:
       # leer = Mealie ohne Anmeldung; setzen in .env oder in Portainer (Container → Duplicate/Edit → Env)
       MEALIE_TOKEN: ${MEALIE_TOKEN:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-https://shop.example.com}
-      WHISPER_URL: http://einkauf-whisper:9000
-      WHISPER_GPU_URL: http://einkauf-whisper-gpu:9000
+      WHISPER_URL: http://reelmeal-whisper:9000
+      WHISPER_GPU_URL: http://reelmeal-whisper-gpu:9000
     env_file:
       - path: .env
         required: false
@@ -33,7 +33,7 @@ services:
   # Spracherkennung lokal (Whisper) – Audio verlässt den Server nicht
   whisper:
     image: onerahmet/openai-whisper-asr-webservice:v1.10.0
-    container_name: einkauf-whisper
+    container_name: reelmeal-whisper
     restart: unless-stopped
     environment:
       ASR_ENGINE: faster_whisper
@@ -47,7 +47,7 @@ services:
   # Whisper auf der GPU – wird genutzt, wenn die GPU frei ist; Modell wird nach 5 min ohne Nutzung entladen
   whisper-gpu:
     image: onerahmet/openai-whisper-asr-webservice:v1.10.0-gpu
-    container_name: einkauf-whisper-gpu
+    container_name: reelmeal-whisper-gpu
     restart: unless-stopped
     environment:
       ASR_ENGINE: faster_whisper

@@ -91,8 +91,8 @@ am besten von einem Zweit-Account.
 ## Image bauen
 
 ```sh
-docker build -t registry.example.com/you/einkauf:latest .
-docker push registry.example.com/you/einkauf:latest
+docker build -t registry.example.com/you/reelmeal:latest .
+docker push registry.example.com/you/reelmeal:latest
 ```
 
 ## Lokal entwickeln
@@ -129,12 +129,12 @@ Die Aufnahme geht an den eigenen Server und wird dort mit
 [whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice) (faster-whisper) verschriftet –
 nichts geht an Google o. ä.:
 
-- **GPU** (`einkauf-whisper-gpu`, `large-v3-turbo`, int8, ~1,2 GB VRAM, ~1,5 s): wird genommen, wenn die GPU frei ist.
+- **GPU** (`reelmeal-whisper-gpu`, `large-v3-turbo`, int8, ~1,2 GB VRAM, ~1,5 s): wird genommen, wenn die GPU frei ist.
   Das Modell wird nach 5 min ohne Nutzung aus dem VRAM entladen.
-- **CPU** (`einkauf-whisper`, `small`, ~6 s): wenn die GPU ausgelastet ist (≥ `GPU_BUSY_UTIL`, Standard 40 %), zu wenig
+- **CPU** (`reelmeal-whisper`, `small`, ~6 s): wenn die GPU ausgelastet ist (≥ `GPU_BUSY_UTIL`, Standard 40 %), zu wenig
   VRAM frei hat (< `GPU_MIN_FREE_MB`, Standard 1500) oder einen Fehler liefert.
 - Den Check macht der App-Container mit `nvidia-smi` (nur NVIDIA-Fähigkeit `utility`, keine Rechenleistung) – deshalb
-  basiert das Image auf `node:22-slim` statt Alpine. Das Log zeigt jede Entscheidung (`docker logs einkauf | grep Whisper`),
+  basiert das Image auf `node:22-slim` statt Alpine. Das Log zeigt jede Entscheidung (`docker logs reelmeal | grep Whisper`),
   die App zeigt sie unter der Mitschrift.
 - Modelle über `WHISPER_GPU_MODEL` / `WHISPER_MODEL` in `.env`. Die häufigsten Artikel aus dem Verlauf werden als
   Vokabel-Hinweis mitgegeben.
