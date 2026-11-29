@@ -11,7 +11,7 @@ document.documentElement.lang = LANG;
 // Werte mit "||": Singular||Plural (gewählt über {n})
 const EN = {
   // Navigation, Kopf
-  'Einkaufsliste': 'Shopping list', 'Einkauf': 'Shopping', 'Essensplan': 'Meal plan', 'Rezepte': 'Recipes', 'Einstellungen': 'Settings',
+  'Einkaufsliste': 'Shopping list', 'Einkauf': 'List', 'Essensplan': 'Meal plan', 'Rezepte': 'Recipes', 'Einstellungen': 'Settings',
   'Liste': 'List', 'Plan': 'Plan', 'Mehr': 'More', 'Bereiche': 'Sections', 'Verbindung': 'Connection', 'Liste teilen': 'Share list', 'Einkaufen': 'Go shopping',
   'Lebensmittel': 'Groceries', 'Haushalt': 'Household', 'Standard': 'Default', 'Sortierung nach Laufweg im Markt': 'Sort by store layout', 'Markt (Sortierung)': 'Store (sort order)',
   // Liste

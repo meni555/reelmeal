@@ -1,6 +1,11 @@
-# ReelMeal
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+    <img src="docs/brand/logo.svg" alt="ReelMeal – From reel to meal" width="460">
+  </picture>
+</p>
 
-*From reel to meal: a shared shopping list that turns recipe videos, links and photos into groceries.*
+<p align="center"><i>A shared shopping list that turns recipe videos, links and photos into groceries.</i></p>
 
 **English** · [Deutsch](README.de.md)
 

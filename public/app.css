@@ -54,6 +54,8 @@ svg.ic { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentC
   padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px max(16px, env(safe-area-inset-left));
   background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
 }
+.brand { display: flex; flex: none; margin-right: -2px; }
+.brand img { width: 34px; height: 34px; display: block; }
 .top h1 { font-family: var(--serif); font-size: 1.75rem; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; margin-top: 3px; }
 .dot.on { background: var(--ok); }
@@ -359,6 +361,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 
 @media (max-width: 370px) {
   .top h1 { font-size: 1.3rem; }
+  .brand img { width: 28px; height: 28px; }
   .pill { padding: 0 12px; }
   .seg button { font-size: .86rem; padding: 0 4px; }
   .market select { max-width: 84px; }
