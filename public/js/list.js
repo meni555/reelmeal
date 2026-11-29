@@ -225,22 +225,61 @@ $('#shopPause').addEventListener('click', () => setShopping(false));
 $('#shopFinish').addEventListener('click', () => { removeChecked(t('erledigte Artikel entfernt')); setShopping(false); });
 
 // ---------- Teilen ----------
-$('#shareBtn').addEventListener('click', async () => {
-  const lines = ['🛒 ' + t('Einkaufsliste')];
-  for (const tb of LISTS) {
+// Auswahl, welche Listen als Text geteilt werden.
+const shareDlg = $('#shareDlg');
+let sharePick = new Set();
+const openOf = tb => state.items.filter(i => i.tab === tb && !i.checked);
+function shareText() {
+  const withNotes = $('#shareNotes').checked, picked = LISTS.filter(tb => sharePick.has(tb) && openOf(tb).length);
+  if (!picked.length) return '';
+  const lines = ['🛒 ' + t('Einkaufsliste') + (picked.length === 1 ? ' – ' + LIST_LABEL[picked[0]] : '')];
+  for (const tb of picked) {
+    if (picked.length > 1) lines.push(...(tb === picked[0] ? [''] : ['', '']), LIST_LABEL[tb].toUpperCase());
     for (const g of orderedGroups(tb, currentMarket())) {
-      const its = state.items.filter(i => i.tab === tb && i.group === g && !i.checked);
+      const its = openOf(tb).filter(i => i.group === g);
       if (!its.length) continue;
-      lines.push('', tg(g).toUpperCase(), ...its.map(i => `• ${i.name}${i.note ? ` (${i.note})` : ''}`));
+      if (GROUPS[tb].length > 1) lines.push('', picked.length > 1 ? tg(g) + ':' : tg(g).toUpperCase());
+      else if (picked.length === 1) lines.push('');
+      lines.push(...its.map(i => `• ${i.name}${withNotes && i.note ? ` (${i.note})` : ''}`));
     }
   }
-  if (lines.length === 1) return toast(t('Die Liste ist leer.'));
-  const text = lines.join('\n');
-  const copy = async () => { try { await navigator.clipboard.writeText(text); toast(t('Liste in die Zwischenablage kopiert')); } catch { toast(t('Teilen nicht möglich')); } };
-  try {
-    if (navigator.share) await navigator.share({ title: t('Einkaufsliste'), text });
-    else await copy();
-  } catch (e) { if (e.name !== 'AbortError') await copy(); }
+  return lines.join('\n');
+}
+function renderShare() {
+  $('#shareLists').innerHTML = LISTS.map(tb => {
+    const n = openOf(tb).length, on = sharePick.has(tb);
+    return `<div class="row${on ? '' : ' off'}"><label class="item"><input type="checkbox" data-share="${tb}"${on ? ' checked' : ''}${n ? '' : ' disabled'}>` +
+      `<span class="box">${icon('check')}</span><span class="txt">${esc(LIST_LABEL[tb])}<small>${n ? t('{n} offen', { n }) : t('leer')}</small></span></label></div>`;
+  }).join('');
+  const text = shareText();
+  $('#sharePrev').textContent = text;
+  $('#sharePrevBox').hidden = !text;
+  $('#shareGo').disabled = $('#shareCopy').disabled = !text;
+  $('#shareMsg').textContent = text ? '' : t('Nichts ausgewählt');
+  $('#shareMsg').className = 'msg';
+}
+$('#shareBtn').addEventListener('click', () => {
+  if (!LISTS.some(tb => openOf(tb).length)) return toast(t('Die Liste ist leer.'));
+  sharePick = new Set([openOf(app.list).length ? app.list : LISTS.find(tb => openOf(tb).length)]);
+  renderShare();
+  shareDlg.showModal();
+});
+$('#shareLists').addEventListener('change', e => {
+  const tb = e.target.dataset.share; if (!tb) return;
+  if (e.target.checked) sharePick.add(tb); else sharePick.delete(tb);
+  renderShare();
+});
+$('#shareNotes').addEventListener('change', renderShare);
+async function copyShare() {
+  try { await navigator.clipboard.writeText(shareText()); toast(t('Liste in die Zwischenablage kopiert')); shareDlg.close(); }
+  catch { $('#shareMsg').textContent = t('Teilen nicht möglich'); $('#shareMsg').className = 'msg err'; }
+}
+$('#shareCopy').addEventListener('click', copyShare);
+$('#shareGo').addEventListener('click', async () => {
+  const text = shareText(); if (!text) return;
+  if (!navigator.share) return copyShare();
+  try { await navigator.share({ title: t('Einkaufsliste'), text }); shareDlg.close(); }
+  catch (e) { if (e.name !== 'AbortError') copyShare(); }
 });
 
 export function initList() {

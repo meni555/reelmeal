@@ -60,7 +60,7 @@ svg.ic { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentC
   background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
 }
 .brand { display: flex; flex: none; margin-right: -2px; }
-.brand img { width: 34px; height: 34px; display: block; }
+.brand img { width: 46px; height: 46px; display: block; }
 .top h1 { font-family: var(--display); font-size: 1.6rem; line-height: 1.15; font-weight: 800; letter-spacing: -.03em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; margin-top: 3px; }
 .dot.on { background: var(--ok); }
@@ -342,6 +342,11 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .check-row { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 10px; cursor: pointer; }
 .check-row input { width: 22px; height: 22px; accent-color: var(--ink); flex: none; }
 
+/* Teilen */
+.share-pick { margin: 10px 0 4px; }
+.share-pick .row.off .txt { color: var(--muted); }
+#sharePrev { margin: 0 0 12px; white-space: pre-wrap; font: .86rem/1.45 var(--font); color: var(--muted); max-height: 260px; overflow: auto; }
+
 /* Tag wählen */
 #dayList .day.free .meal { color: var(--muted); font-weight: 400; }
 
@@ -368,7 +373,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 
 @media (max-width: 370px) {
   .top h1 { font-size: 1.3rem; }
-  .brand img { width: 28px; height: 28px; }
+  .brand img { width: 38px; height: 38px; }
   .pill { padding: 0 12px; }
   .seg button { font-size: .86rem; padding: 0 4px; }
   .market select { max-width: 84px; }

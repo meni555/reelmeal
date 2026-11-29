@@ -196,7 +196,7 @@ The **Plan** section has one main meal per day: a known recipe (saved or Mealie)
 - **Editing:** ✎ on a row opens name, quantity, list, aisle and delete. Learned aisles apply to that item from then on.
 - **Duplicates:** if an item is already open on the list, only its quantity is added (same units are summed).
 - **Suggestions:** while typing, frequently bought or matching items appear as chips above the input line.
-- **Also:** undo after adding, deleting, finishing, resetting and planning; device names in push messages; share the list as text.
+- **Also:** undo after adding, deleting, finishing, resetting and planning; device names in push messages; share as text (choose which lists, with preview).
 
 ### Structure
 

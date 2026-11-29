@@ -12,7 +12,7 @@ document.documentElement.lang = LANG;
 const EN = {
   // Navigation, Kopf
   'Einkaufsliste': 'Shopping list', 'Einkauf': 'List', 'Essensplan': 'Meal plan', 'Rezepte': 'Recipes', 'Einstellungen': 'Settings',
-  'Liste': 'List', 'Plan': 'Plan', 'Mehr': 'More', 'Bereiche': 'Sections', 'Verbindung': 'Connection', 'Liste teilen': 'Share list', 'Einkaufen': 'Go shopping',
+  'Liste': 'List', 'Plan': 'Plan', 'Mehr': 'More', 'Bereiche': 'Sections', 'Verbindung': 'Connection', 'Liste teilen': 'Share list', 'Welche Listen sollen geteilt werden?': 'Which lists do you want to share?', 'Mengen und Notizen mitschicken': 'Include quantities and notes', 'Vorschau': 'Preview', 'Kopieren': 'Copy', 'Teilen': 'Share', 'Einkaufen': 'Go shopping',
   'Lebensmittel': 'Groceries', 'Haushalt': 'Household', 'Sonstiges': 'Other', 'Standard': 'Default', 'Sortierung nach Laufweg im Markt': 'Sort by store layout', 'Markt (Sortierung)': 'Store (sort order)',
   // Liste
   '{n} offen': '{n} open', '{n} erledigt': '{n} done', 'Erledigt': 'Done', 'Alle zurücksetzen': 'Untick all', 'Löschen': 'Delete',

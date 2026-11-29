@@ -167,7 +167,7 @@ was schon auf der Liste steht. „Vorschlagen“ füllt freie Tage aus den bekan
 - **Bearbeiten**: ✎ in der Zeile → Name, Menge, Liste, Abteilung, Löschen. Gelernte Abteilungen gelten künftig für den Artikel.
 - **Doppelte**: Steht ein Artikel offen auf der Liste, wird nur die Menge ergänzt (gleiche Einheiten werden addiert).
 - **Vorschläge**: beim Tippen erscheinen häufig gekaufte bzw. passende Artikel als Chips über dem Eingabefeld.
-- **Rückgängig** nach Hinzufügen/Löschen/Abschließen/Zurücksetzen/Planen, **Gerätenamen** in Push-Nachrichten, **Teilen** als Text.
+- **Rückgängig** nach Hinzufügen/Löschen/Abschließen/Zurücksetzen/Planen, **Gerätenamen** in Push-Nachrichten, **Teilen** als Text (Listen auswählen, mit Vorschau).
 
 ### Aufbau
 

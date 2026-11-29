@@ -19,7 +19,7 @@
 <body data-view="list">
 
 <header class="top">
-  <picture class="brand"><source media="(prefers-color-scheme: dark)" srcset="/logo-mark-dark.svg"><img src="/logo-mark.svg" alt="ReelMeal" width="34" height="34"></picture>
+  <picture class="brand"><source media="(prefers-color-scheme: dark)" srcset="/logo-mark-dark.svg"><img src="/logo-mark.svg" alt="ReelMeal" width="46" height="46"></picture>
   <h1 id="viewTitle">ReelMeal</h1>
   <span class="dot" id="dot" role="img" aria-label="Verbindung"></span>
   <div class="top-actions">
@@ -160,6 +160,22 @@
 </div>
 
 <div class="toast" id="toast" hidden role="status"><span id="toastText"></span><button id="toastBtn">Rückgängig</button></div>
+
+<!-- Teilen: Auswahl der Listen -->
+<dialog id="shareDlg">
+  <div class="dlg-head"><h3 tabindex="-1" autofocus>Liste teilen</h3><button class="icon-btn" data-close aria-label="Schließen"><i data-icon="x"></i></button></div>
+  <div class="dlg-body">
+    <p class="hint">Welche Listen sollen geteilt werden?</p>
+    <div class="group share-pick" id="shareLists"></div>
+    <label class="check-row"><input type="checkbox" id="shareNotes" checked><span>Mengen und Notizen mitschicken</span></label>
+    <details class="fold" id="sharePrevBox"><summary>Vorschau</summary><pre id="sharePrev"></pre></details>
+    <p class="msg" id="shareMsg"></p>
+  </div>
+  <div class="dlg-actions">
+    <button class="btn" id="shareCopy">Kopieren</button>
+    <button class="btn primary" id="shareGo"><i data-icon="share"></i><span>Teilen</span></button>
+  </div>
+</dialog>
 
 <!-- Artikel bearbeiten -->
 <dialog id="itemDlg">
