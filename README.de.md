@@ -65,7 +65,7 @@ Die Abteilungen werden per Stichwortliste zugeordnet (`WORDS` in `public/shared/
 ### KI-Anbieter
 
 In der App unter **Mehr → KI-Anbindung**: Automatisch, Lokal (Ollama), Claude, OpenAI, DeepSeek oder Aus – mit API-Key
-und optional eigenem Modell (Standard: `claude-opus-5-5`, `gpt-5-mini`, `deepseek-chat`). „Testen“ prüft die Eingabe,
+und optional eigenem Modell (Standard: `claude-opus-5-5`, `gpt-5-mini`, `deepseek-flash`). „Testen“ prüft die Eingabe,
 bevor sie gespeichert wird. Die Keys liegen nur in `data/ai.json` (Rechte 600) und werden der App nie zurückgegeben –
 dort erscheinen nur die letzten 4 Zeichen. Wer die App erreicht, kann den Anbieter wechseln, aber keinen Key auslesen.
 

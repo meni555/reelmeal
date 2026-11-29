@@ -35,7 +35,7 @@ const PROVIDERS = {
   ollama: { label: 'Ollama', model: OLLAMA_MODEL },
   claude: { label: 'Claude', model: process.env.CLAUDE_MODEL || 'claude-opus-5-5', envKey: 'ANTHROPIC_API_KEY' },
   openai: { label: 'OpenAI', model: process.env.OPENAI_MODEL || 'gpt-5-mini', envKey: 'OPENAI_API_KEY', url: 'https://api.openai.com/v1' },
-  deepseek: { label: 'DeepSeek', model: process.env.DEEPSEEK_MODEL || 'deepseek-chat', envKey: 'DEEPSEEK_API_KEY', url: 'https://api.deepseek.com' }
+  deepseek: { label: 'DeepSeek', model: process.env.DEEPSEEK_MODEL || 'deepseek-flash', envKey: 'DEEPSEEK_API_KEY', url: 'https://api.deepseek.com' }
 };
 const CLOUD = ['claude', 'openai', 'deepseek'];
 const AI_FILE = path.join(DATA_DIR, 'ai.json');
@@ -65,7 +65,9 @@ async function saveAI() {
 }
 const envKeyOf = p => (PROVIDERS[p].envKey && process.env[PROVIDERS[p].envKey]) || '';
 const keyOf = p => aiCfg.keys[p] || envKeyOf(p);
-const modelOf = p => aiCfg.models[p] || PROVIDERS[p].model;
+// DeepSeek hat deepseek-chat/-reasoner am 2026-07-24 abgeschaltet; gespeicherte alte Namen auf das Nachfolgemodell lenken
+const LEGACY_MODELS = { 'deepseek-chat': 'deepseek-flash', 'deepseek-reasoner': 'deepseek-flash' };
+const modelOf = p => { const m = aiCfg.models[p] || PROVIDERS[p].model; return LEGACY_MODELS[m] || m; };
 const usable = p => (p === 'ollama' ? !!OLLAMA_URL : !!keyOf(p));
 // aktiver Anbieter als { provider, key, model } oder null
 function aiConfig() {
@@ -251,7 +253,8 @@ async function askOpenAICompatible(content, schema, system, cfg) {
       { role: 'user', content: deepseek ? user.map(u => u.text).join('\n\n') : user }
     ],
     response_format: deepseek ? { type: 'json_object' } : { type: 'json_schema', json_schema: { name: 'antwort', strict: true, schema } },
-    ...(deepseek ? { max_tokens: 8000 } : { max_completion_tokens: 16000 }),
+    // deepseek-flash denkt standardmäßig – für JSON-Auslesen unnötig langsam und teuer
+    ...(deepseek ? { max_tokens: 8000, thinking: { type: 'disabled' } } : { max_completion_tokens: 16000 }),
     ...(/^(gpt-5|o\d)/.test(cfg.model) ? { reasoning_effort: 'low' } : {})
   };
   let res;
@@ -1164,7 +1167,7 @@ const server = http.createServer(async (req, res) => {
       if (p === 'auto') p = aiConfig()?.provider;
       if (!p || p === 'off') throw Object.assign(new Error('KI ist ausgeschaltet.'), { status: 400 });
       if (p === 'ollama' && !OLLAMA_URL) throw Object.assign(new Error('Ollama ist nicht eingerichtet (OLLAMA_URL).'), { status: 400 });
-      const cfg = { provider: p, key: c.key || keyOf(p), model: c.model || modelOf(p) };
+      const cfg = { provider: p, key: c.key || keyOf(p), model: LEGACY_MODELS[c.model] || c.model || modelOf(p) };
       if (p !== 'ollama' && !cfg.key) throw Object.assign(new Error('Bitte einen API-Key eingeben.'), { status: 400 });
       const t0 = Date.now();
       const r = await askAI([{ type: 'text', text: 'Rezept "Test": 2 Zwiebeln, 200 g Reis' }], ITEM_SCHEMA, SYSTEM, cfg);

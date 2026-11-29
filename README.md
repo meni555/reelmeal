@@ -73,7 +73,7 @@ Aisles are assigned from a keyword list (`WORDS` in `public/shared/groups.js`) a
 
 In the app under **More → AI provider** you can choose:
 - Automatic, local (Ollama), Claude, OpenAI, DeepSeek, or off.
-- An API key and, optionally, your own model. The defaults are `claude-opus-5-5`, `gpt-5-mini` and `deepseek-chat`.
+- An API key and, optionally, your own model. The defaults are `claude-opus-5-5`, `gpt-5-mini` and `deepseek-flash`.
 
 "Test" checks the settings before they are saved.
 
