@@ -226,6 +226,14 @@ The **Plan** section has one main meal per day: a known recipe (saved or Mealie)
 - **Suggestions:** while typing, frequently bought or matching items appear as chips above the input line.
 - **Also:** undo after adding, deleting, finishing, resetting and planning; device names in push messages; share as text (choose which lists, with preview).
 
+### Support & license
+
+If ReelMeal saves you time, you can support its development via [GitHub Sponsors](https://github.com/sponsors/meni555).
+Bug reports and ideas are welcome as [issues](https://github.com/meni555/reelmeal/issues).
+
+ReelMeal is free software under the [GNU AGPL-3.0](LICENSE): use it, change it and host it – if you offer a modified
+version as a service, share your changes. The bundled font Plus Jakarta Sans is under the SIL Open Font License.
+
 ### Structure
 
 - `server.js` – HTTP server, sync (SSE), AI, Whisper, video import, Mealie, push.
