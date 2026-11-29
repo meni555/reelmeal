@@ -1,7 +1,7 @@
 {
-  "name": "Wocheneinkauf",
-  "short_name": "Einkauf",
-  "description": "Gemeinsame Einkaufsliste mit Rezept-Import",
+  "name": "ReelMeal",
+  "short_name": "ReelMeal",
+  "description": "Gemeinsame Einkaufsliste mit Essensplan – Rezepte aus Links, Reels, Shorts und Fotos",
   "lang": "de",
   "start_url": "/",
   "scope": "/",

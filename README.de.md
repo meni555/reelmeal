@@ -1,4 +1,6 @@
-# Einkauf
+# ReelMeal
+
+*Vom Reel zum Essen: eine gemeinsame Einkaufsliste, die aus Rezeptvideos, Links und Fotos Einkäufe macht.*
 
 [English](README.md) · **Deutsch**
 
@@ -70,7 +72,7 @@ Mit einem Cloud-Anbieter zerlegt auch die Spracheingabe den Text per KI.
 ### Rezept aus Reel / Short
 
 In das Link-Feld passt auch ein Link zu einem **Instagram-Reel, YouTube-Short/-Video oder TikTok** (max. 15 min,
-`VIDEO_MAX_SECONDS`). Auf Android geht es noch einfacher: in der installierten App erscheint „Einkauf“ im
+`VIDEO_MAX_SECONDS`). Auf Android geht es noch einfacher: in der installierten App erscheint „ReelMeal“ im
 Teilen-Menü von Instagram/YouTube – teilen, und der Import startet sofort.
 
 1. [yt-dlp](https://github.com/yt-dlp/yt-dlp) (im Image unter `/opt/yt-dlp`, aktualisiert sich beim Start und täglich

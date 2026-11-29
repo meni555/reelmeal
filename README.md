@@ -1,4 +1,6 @@
-# Einkauf
+# ReelMeal
+
+*From reel to meal: a shared shopping list that turns recipe videos, links and photos into groceries.*
 
 **English** · [Deutsch](README.de.md)
 
@@ -84,7 +86,7 @@ Anyone who can reach the app can switch providers but cannot read a key.
 ### Recipes from Reels and Shorts
 
 The link field also accepts **Instagram Reels, YouTube Shorts and videos, and TikTok**. Videos can be up to 15 minutes long (`VIDEO_MAX_SECONDS`).
-On Android it is even simpler: the installed app appears as "Einkauf" in the share sheet of Instagram and YouTube. Share a video there and the import starts right away.
+On Android it is even simpler: the installed app appears as "ReelMeal" in the share sheet of Instagram and YouTube. Share a video there and the import starts right away.
 
 1. [yt-dlp](https://github.com/yt-dlp/yt-dlp) downloads only the audio track plus the title and description.
    It lives at `/opt/yt-dlp` in the image and updates itself on start and once a day; `YTDLP_AUTO_UPDATE=off` disables that.

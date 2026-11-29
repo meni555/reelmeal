@@ -1,5 +1,5 @@
 // Netzwerk zuerst, Cache als Rückfall: online immer aktuell, offline die zuletzt geladene Liste.
-const CACHE = 'einkauf-v9';
+const CACHE = 'einkauf-v10';
 const SHELL = ['/', '/app.js', '/app.css', '/shared/groups.js', '/shared/qty.js', '/shared/ops.js', '/shared/speech.js',
   '/js/core.js', '/js/i18n.js', '/js/list.js', '/js/recipes.js', '/js/plan.js', '/js/voice.js', '/js/settings.js', '/manifest.webmanifest', '/icon-192.png', '/icon-512.png', '/icon.svg', '/apple-touch-icon.png'];
 
