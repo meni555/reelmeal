@@ -1,6 +1,8 @@
 services:
   reelmeal:
-    image: registry.example.com/you/reelmeal:latest
+    build: .
+    # fertiges Image aus einer Registry: REELMEAL_IMAGE in .env setzen, sonst wird lokal gebaut (docker compose up -d --build)
+    image: ${REELMEAL_IMAGE:-reelmeal:latest}
     container_name: reelmeal
     restart: unless-stopped
     ports:
@@ -8,10 +10,10 @@ services:
     environment:
       OLLAMA_URL: http://ollama:11434
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
-      MEALIE_URL: ${MEALIE_URL:-http://mealie.local:9925}
+      MEALIE_URL: ${MEALIE_URL:-}
       # leer = Mealie ohne Anmeldung; setzen in .env oder in Portainer (Container → Duplicate/Edit → Env)
       MEALIE_TOKEN: ${MEALIE_TOKEN:-}
-      VAPID_SUBJECT: ${VAPID_SUBJECT:-https://shop.example.com}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
       WHISPER_URL: http://reelmeal-whisper:9000
       WHISPER_GPU_URL: http://reelmeal-whisper-gpu:9000
     env_file:

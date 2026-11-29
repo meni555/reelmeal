@@ -49,7 +49,7 @@ Screenshots use sample data.
 
 ```sh
 cp .env.example .env   # optional: change the model or AI provider
-docker compose up -d   # listens on port 8090, needs the Docker network "ai" with the Ollama container
+docker compose up -d --build   # listens on port 8090, needs the Docker network "ai" with the Ollama container
 ```
 
 The list lives in `./data/list.json`. On first start it is filled from `seed.json`.
@@ -108,6 +108,7 @@ Instagram serves some Reels only to logged-in users. In that case, put a `cookie
 ```sh
 docker build -t registry.example.com/you/reelmeal:latest .
 docker push registry.example.com/you/reelmeal:latest
+# then set REELMEAL_IMAGE=registry.example.com/you/reelmeal:latest in .env on the server
 ```
 
 ## Local development
@@ -129,7 +130,7 @@ The service worker (`public/sw.js`) always loads from the server first. Offline,
 
 The **Recipes** section shows two libraries:
 - **My recipes:** imported recipes saved with "Save to my recipes". They are stored in `data/recipes.json` together with their steps, and ingredients you deselected count as pantry staples next time.
-- **Mealie:** all recipes from Mealie (`MEALIE_URL`, default `http://mealie.local:9925`). To enable it:
+- **Mealie:** all recipes from Mealie (`MEALIE_URL`, e.g. `http://mealie.local:9925`). To enable it:
   1. In Mealie, create a token under *Profile → API Tokens*.
   2. Put it as `MEALIE_TOKEN=…` into the `.env` next to `docker-compose.yml`.
   3. Run `docker compose up -d`.

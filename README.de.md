@@ -43,7 +43,7 @@ Screenshots mit Beispieldaten.
 
 ```sh
 cp .env.example .env   # optional: Modell oder KI-Anbieter ändern
-docker compose up -d   # läuft auf Port 8090, braucht das Docker-Netz "ai" mit dem Ollama-Container
+docker compose up -d --build   # läuft auf Port 8090, braucht das Docker-Netz "ai" mit dem Ollama-Container
 ```
 
 Die Liste liegt in `./data/list.json`. Beim ersten Start wird sie aus `seed.json` befüllt.
@@ -93,6 +93,7 @@ am besten von einem Zweit-Account.
 ```sh
 docker build -t registry.example.com/you/reelmeal:latest .
 docker push registry.example.com/you/reelmeal:latest
+# danach auf dem Server in .env: REELMEAL_IMAGE=registry.example.com/you/reelmeal:latest
 ```
 
 ## Lokal entwickeln
@@ -112,7 +113,7 @@ Der Service Worker (`public/sw.js`) lädt immer zuerst vom Server und zeigt offl
 
 Der Bereich **Rezepte** zeigt:
 - **Meine Rezepte** – importierte Rezepte mit „In meinen Rezepten speichern“ (gespeichert in `data/recipes.json`, inkl. Zubereitung; abgewählte Zutaten gelten beim nächsten Mal als Vorrat).
-- **Mealie** – alle Rezepte aus Mealie (`MEALIE_URL`, Standard `http://mealie.local:9925`). Dafür in Mealie unter *Profil → API-Tokens* einen Token erzeugen und als `MEALIE_TOKEN=…` in die `.env` neben der `docker-compose.yml` schreiben, dann `docker compose up -d`.
+- **Mealie** – alle Rezepte aus Mealie (`MEALIE_URL`, z. B. `http://mealie.local:9925`). Dafür in Mealie unter *Profil → API-Tokens* einen Token erzeugen und als `MEALIE_TOKEN=…` in die `.env` neben der `docker-compose.yml` schreiben, dann `docker compose up -d`.
 
 ## Push-Benachrichtigungen
 
