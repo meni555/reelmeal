@@ -1,0 +1,134 @@
+// Sprache der Oberfläche: Deutsch (Quelltexte) oder Englisch. Wahl unter „Mehr“, sonst nach Browsersprache.
+// t('deutscher Text', {n}) liefert die Übersetzung; Abteilungen sind Daten (bleiben deutsch gespeichert) und werden
+// nur für die Anzeige übersetzt (tg).
+const pref = (() => { try { return JSON.parse(localStorage.getItem('einkauf-lang')); } catch { return null; } })();
+export const LANG_PREF = pref === 'de' || pref === 'en' ? pref : 'auto';
+export const LANG = LANG_PREF !== 'auto' ? LANG_PREF : /^de\b/i.test(navigator.language || '') ? 'de' : 'en';
+export const LOCALE = LANG === 'de' ? 'de-DE' : 'en-GB';
+document.documentElement.lang = LANG;
+
+// Werte mit "||": Singular||Plural (gewählt über {n})
+const EN = {
+  // Navigation, Kopf
+  'Wocheneinkauf': 'Weekly shop', 'Einkaufsliste': 'Shopping list', 'Einkauf': 'Shopping', 'Essensplan': 'Meal plan', 'Rezepte': 'Recipes', 'Einstellungen': 'Settings',
+  'Liste': 'List', 'Plan': 'Plan', 'Mehr': 'More', 'Bereiche': 'Sections', 'Verbindung': 'Connection', 'Liste teilen': 'Share list', 'Einkaufen': 'Go shopping',
+  'Lebensmittel': 'Groceries', 'Haushalt': 'Household', 'Standard': 'Default', 'Sortierung nach Laufweg im Markt': 'Sort by store layout', 'Markt (Sortierung)': 'Store (sort order)',
+  // Liste
+  '{n} offen': '{n} open', '{n} erledigt': '{n} done', 'Erledigt': 'Done', 'Alle zurücksetzen': 'Untick all', 'Löschen': 'Delete',
+  'Noch nichts auf der {list}-Liste': 'Nothing on the {list} list yet', 'Unten eintippen – z. B. „2 l Milch, Butter“ – oder {mic} sprechen.': 'Type below – e.g. “2 l milk, butter” – or {mic} speak.',
+  'Alles erledigt!': 'All done!', '{n} Artikel abgehakt.': 'One item ticked off.||{n} items ticked off.',
+  'erledigte Artikel gelöscht': 'done items deleted', 'erledigte Artikel entfernt': 'done items removed', '{n} {label}': '{n} {label}',
+  '{n} Häkchen entfernt': 'Unticked one item||Unticked {n} items', '„{name}“ stand schon drauf – Menge ergänzt': '“{name}” was already on the list – quantity added',
+  '„{name}“ → {where}{group}': '“{name}” → {where}{group}', '{n} Artikel hinzugefügt': 'One item added||{n} items added', ' ({n} ergänzt)': ' ({n} merged)',
+  '„{name}“ gelöscht': '“{name}” deleted', 'Artikel hinzufügen …': 'Add items …', 'Artikel hinzufügen': 'Add items', 'Per Sprache hinzufügen': 'Add by voice', 'Hinzufügen': 'Add',
+  'Vorschläge': 'Suggestions', '{name} bearbeiten': 'Edit {name}',
+  'Im Markt': 'In the store', 'Im {name}': 'At {name}', 'noch {n} {list}': '{n} left', '{list} komplett': 'all done', 'Abschließen ({n})': 'Finish ({n})', 'Beenden': 'Stop',
+  'Abschließen': 'Finish', 'Einkaufsmodus verlassen': 'Leave shopping mode', 'Tipp: oben den Markt wählen – die Liste sortiert sich nach dem Laufweg.': 'Tip: pick the store above – the list sorts itself by aisle.',
+  'Die Liste ist leer.': 'The list is empty.', 'Liste in die Zwischenablage kopiert': 'List copied to clipboard', 'Teilen nicht möglich': 'Sharing not possible',
+  'Rückgängig': 'Undo', 'Artikel bearbeiten': 'Edit item', 'Schließen': 'Close', 'Name': 'Name', 'Menge / Notiz': 'Quantity / note', 'z. B. 500 g': 'e.g. 500 g',
+  'Abteilung': 'Aisle', 'Speichern': 'Save', 'Gerätename gespeichert': 'Device name saved',
+  // Plan
+  'Vorherige Woche': 'Previous week', 'Nächste Woche': 'Next week', 'Diese Woche': 'This week', 'Letzte Woche': 'Last week', 'KW {n}': 'Week {n}',
+  'Auf die Liste': 'Add to list', 'Auf die Liste ({n})': 'Add to list ({n})', 'Alles auf der Liste': 'All on the list', 'Vorschlagen': 'Suggest',
+  'Tag antippen zum Planen · Zutaten werden auf die Portionen umgerechnet.': 'Tap a day to plan · ingredients are scaled to the servings.',
+  'Essen planen': 'Plan a meal', '{n} Portionen': 'One serving||{n} servings', 'ohne Rezept': 'no recipe', 'Rezept': 'Recipe', 'Rezept ansehen': 'View recipe', 'oder': 'or',
+  'Eigener Eintrag': 'Own entry', 'z. B. Pizza bestellen, Reste …': 'e.g. order pizza, leftovers …', 'Portionen': 'Servings', 'Entfernen': 'Remove',
+  'Die Zutaten stehen schon auf der Einkaufsliste.': 'The ingredients are already on the shopping list.', 'Zutaten nochmal auf die Liste': 'Add ingredients again',
+  'Zutaten dieses Tages auf die Liste': 'Add this day’s ingredients', 'Rezepte werden geladen …': 'Loading recipes …', '– kein Rezept –': '– no recipe –',
+  'Offline – keine Rezepte': 'Offline – no recipes', 'Rezept wählen oder Eintrag schreiben': 'Pick a recipe or write an entry', '„{title}“ entfernt': '“{title}” removed',
+  'Vorschlag für die Woche': 'Suggestion for the week', 'Neu würfeln': 'Shuffle again', 'Übernehmen': 'Apply', 'Die KI stellt eine Woche zusammen …': 'The AI is putting a week together …',
+  'Wird zusammengestellt …': 'Putting it together …', 'Keine freien Tage in dieser Woche.': 'No free days this week.', 'Vorschlag der KI aus deinen Rezepten:': 'AI suggestion from your recipes:',
+  'Zufällige Auswahl aus deinen Rezepten (zuletzt Gegessenes kommt zuletzt dran):': 'Random pick from your recipes (recently eaten ones come last):',
+  // Rezepte
+  'Neues Rezept': 'New recipe', 'Link zu einer Rezeptseite, einem Instagram-Reel oder YouTube-Short – oder ein Foto vom Rezept.': 'Link to a recipe page, an Instagram Reel or a YouTube Short – or a photo of the recipe.',
+  'Link einfügen': 'Paste link', 'Laden': 'Load', 'Foto oder Screenshot wählen': 'Choose photo or screenshot', 'Rezepte durchsuchen': 'Search recipes',
+  'Meine Rezepte': 'My recipes', '{n} Port.': '{n} serv.', '{n} Zutaten': 'One ingredient||{n} ingredients', '{n} Schritte': 'One step||{n} steps',
+  'Offline – Rezepte nicht verfügbar.': 'Offline – recipes not available.', 'Kein Rezept mit „{q}“.': 'No recipe matching “{q}”.', 'Noch keine Rezepte': 'No recipes yet',
+  'Oben einen Link einfügen – oder aus Instagram/YouTube teilen.': 'Paste a link above – or share from Instagram/YouTube.',
+  'Noch keine Rezepte – unter „Rezepte“ einen Link einfügen.': 'No recipes yet – paste a link under “Recipes”.',
+  'Video wird geladen …': 'Loading video …', 'Foto wird gelesen …': 'Reading photo …', 'Rezept wird gelesen …': 'Reading recipe …', 'Video wird verarbeitet …': 'Processing video …',
+  'Im Video „{title}“ wurde kein Rezept erkannt – weder in der Beschreibung noch im Gesprochenen.': 'No recipe found in the video “{title}” – neither in the description nor in what is said.',
+  'Keine Zutaten gefunden.': 'No ingredients found.', 'Offline – zum Importieren wird eine Verbindung gebraucht.': 'Offline – importing needs a connection.',
+  'Bild konnte nicht geladen werden.': 'Could not load the image.', 'Gemerkt': 'Saved', 'Video': 'Video', '(Rezept für {n})': '(recipe for {n})',
+  '({n} Schritte)': '(one step)||({n} steps)', 'Zutaten': 'Ingredients', 'Zubereitung': 'Method', 'Mitschrift des Videos': 'Video transcript',
+  'Abgewählt: Vorräte und was schon auf der Liste steht.': 'Unticked: pantry staples and what is already on the list.',
+  'In meinen Rezepten speichern': 'Save to my recipes', 'Auch in meinen Rezepten speichern (mit meiner Auswahl)': 'Also save to my recipes (with my selection)',
+  'Rezept löschen': 'Delete recipe', 'Planen': 'Plan', 'Keine': 'None', 'Alle': 'All', 'steht schon drauf': 'already on list', 'Vorrat': 'pantry',
+  '{n} auf die Liste': 'Add one to list||Add {n} to list', 'Nichts ausgewählt': 'Nothing selected', '{n} Zutaten auf der Liste': 'One ingredient on the list||{n} ingredients on the list',
+  '„{title}“ aus deinen Rezepten löschen?': 'Delete “{title}” from your recipes?', '„{title}“ gelöscht': '“{title}” deleted', 'Löschen hat nicht geklappt.': 'Deleting failed.',
+  'Für welchen Tag?': 'Which day?', '„{title}“ – an welchem Tag?': '“{title}” – which day?', 'Heute': 'Today', 'Morgen': 'Tomorrow', 'frei': 'free', 'wird ersetzt': 'will be replaced',
+  '„{title}“ für {day} geplant': '“{title}” planned for {day}', 'Rezept wird geladen …': 'Loading recipe …', 'Wird geladen …': 'Loading …',
+  'Zutaten für den Plan': 'Ingredients for the plan', 'Zutaten werden zusammengestellt …': 'Collecting ingredients …', 'Nicht geladen: {list}': 'Not loaded: {list}',
+  // Einstellungen
+  'Dieses Gerät': 'This device', 'Name – erscheint in Benachrichtigungen': 'Name – shown in notifications', 'z. B. Kim': 'e.g. Kim',
+  'Sprache': 'Language', 'Automatisch': 'Automatic', 'Standard-Portionen': 'Default servings', 'weniger': 'fewer', 'mehr': 'more',
+  'KI-Anbindung': 'AI provider', 'Für Rezept-Import, Videos, Screenshots, Wochenvorschlag und Spracheingabe.': 'For recipe import, videos, screenshots, weekly suggestions and voice input.',
+  'Anbieter': 'Provider', 'Lokal (Ollama)': 'Local (Ollama)', 'Aus': 'Off', 'API-Key': 'API key', 'Gespeicherten Key löschen': 'Delete saved key',
+  'Modell (leer = Standard)': 'Model (empty = default)', 'Testen': 'Test', 'Teste …': 'Testing …', 'Offline – KI-Einstellungen nicht verfügbar.': 'Offline – AI settings not available.',
+  'Aktiv: {label}.': 'Active: {label}.', 'Aktiv: keine KI.': 'Active: no AI.', 'gespeichert ({hint})': 'saved ({hint})', ' – aus .env': ' – from .env',
+  'Automatisch: Ollama, falls eingerichtet, sonst der erste Anbieter mit Key.': 'Automatic: Ollama if configured, otherwise the first provider with a key.',
+  'Läuft auf deinem Server ({model}) – nichts verlässt das Haus.': 'Runs on your server ({model}) – nothing leaves the house.',
+  'Ollama ist nicht eingerichtet (OLLAMA_URL).': 'Ollama is not configured (OLLAMA_URL).',
+  'Rezepte, Screenshots und Mitschriften gehen an Anthropic.': 'Recipes, screenshots and transcripts are sent to Anthropic.',
+  'Rezepte, Screenshots und Mitschriften gehen an OpenAI.': 'Recipes, screenshots and transcripts are sent to OpenAI.',
+  'Rezepte und Mitschriften gehen an DeepSeek (China). Kein Screenshot-Import – DeepSeek liest keine Bilder.': 'Recipes and transcripts are sent to DeepSeek (China). No screenshot import – DeepSeek cannot read images.',
+  'Ohne KI: nur Rezeptseiten mit Rezept-Daten (z. B. Chefkoch), Spracheingabe per Regeln.': 'Without AI: only recipe pages with structured data, voice input via rules.',
+  ' Der Key wird nur auf dem Server gespeichert.': ' The key is stored on the server only.', '✓ {label} antwortet ({s} s): {items}': '✓ {label} answers ({s} s): {items}', 'leer': 'empty',
+  'Gespeichert – {label}.': 'Saved – {label}.', 'Gespeichert – KI ist aus.': 'Saved – AI is off.', 'Gespeicherten {name}-Key löschen?': 'Delete the saved {name} key?', 'Key gelöscht.': 'Key deleted.',
+  'Märkte & Laufweg': 'Stores & aisle order', 'Markt wählen': 'Choose store', 'Neu': 'New', 'Reihenfolge so, wie du durch den Markt läufst:': 'Order in which you walk through the store:',
+  'Markt löschen': 'Delete store', 'Noch kein Markt angelegt.': 'No store yet.', '{g} nach oben': 'Move {g} up', '{g} nach unten': 'Move {g} down',
+  'Gelernte Reihenfolge übernehmen (aus {n} Einkäufen)': 'Use learned order (from {n} trips)', 'Neuer Markt': 'New store', 'Markt „{name}“ löschen?': 'Delete store “{name}”?', 'Märkte gespeichert': 'Stores saved',
+  'Benachrichtigungen sind an – ausschalten': 'Notifications are on – turn off', 'Benachrichtigungen einschalten': 'Turn on notifications',
+  'Benachrichtigungen sind für diese Seite blockiert – in den Browser- bzw. App-Einstellungen erlauben.': 'Notifications are blocked for this site – allow them in the browser or app settings.',
+  'Du bekommst eine Nachricht, wenn andere etwas ändern – gesammelt, sobald 30 Sekunden nichts mehr passiert.': 'You get a message when others change something – batched once nothing has happened for 30 seconds.',
+  'Für Benachrichtigungen die Seite zum Home-Bildschirm hinzufügen und von dort öffnen.': 'For notifications, add the page to the home screen and open it from there.',
+  '{n} Änderung(en) warten auf Verbindung – werden automatisch gesendet.': 'One change is waiting for a connection – it will be sent automatically.||{n} changes are waiting for a connection – they will be sent automatically.',
+  'Verbunden – Änderungen erscheinen sofort auf allen Geräten.': 'Connected – changes appear on all devices right away.',
+  'Keine Verbindung – Änderungen werden auf dem Gerät gespeichert und später gesendet.': 'Offline – changes are kept on this device and sent later.',
+  // Sprache
+  'Tippen und sprechen': 'Tap and speak', 'Weiter sprechen': 'Keep talking', '{t} · Fertig? Tippen': '{t} · Done? Tap',
+  'Hier erscheint, was du gesagt hast – du kannst auch tippen oder korrigieren': 'What you said appears here – you can also type or correct it',
+  'Neu sprechen': 'Speak again', 'Artikel erkennen': 'Recognise items',
+  'Kein Zugriff aufs Mikrofon. Erlaube es in den Browser-/App-Einstellungen – oder tippe den Text ein.': 'No microphone access. Allow it in the browser/app settings – or type the text.',
+  'Mikrofon konnte nicht geöffnet werden.': 'Could not open the microphone.', 'Aufnahme zu kurz – nochmal versuchen.': 'Recording too short – try again.',
+  'Wird verschriftet …': 'Transcribing …', 'Spracherkennung fehlgeschlagen.': 'Speech recognition failed.', 'Nichts verstanden – nochmal sprechen oder tippen.': 'Didn’t catch that – speak again or type.',
+  'verschriftet auf {dev} in {s} s': 'transcribed on {dev} in {s} s', 'Offline – zum Verschriften wird eine Verbindung gebraucht.': 'Offline – transcription needs a connection.',
+  'z. B. „zwei Liter Milch, 500 Gramm Hack und Spülmittel“ – wird auf deinem Server verschriftet': 'e.g. “two litres of milk, 500 grams of mince and washing-up liquid” – transcribed on your server',
+  'Dieser Browser kann nicht aufnehmen – tippe die Artikel ein.': 'This browser cannot record – type the items.', 'Keine Spracherkennung eingerichtet – tippe die Artikel ein.': 'No speech recognition set up – type the items.',
+  'Artikel werden erkannt …': 'Recognising items …', 'Keine Artikel erkannt – sag es nochmal oder korrigiere den Text.': 'No items recognised – say it again or correct the text.',
+  'Offline – zum Erkennen wird eine Verbindung gebraucht.': 'Offline – recognition needs a connection.', '{n} Artikel erkannt': 'One item recognised||{n} items recognised',
+  'prüfen, korrigieren, dann hinzufügen:': 'check, correct, then add:', 'steht schon drauf – Menge wird ergänzt': 'already on the list – quantity will be added',
+  '{n} hinzufügen': 'Add one||Add {n}', 'Nichts ausgewählt.': 'Nothing selected.', 'Menge': 'Quantity', '{name} übernehmen': 'Take {name}',
+  'Im geteilten Inhalt war kein Link.': 'The shared content had no link.', 'Fehler': 'Error'
+};
+
+const GROUP_EN = {
+  'Obst & Gemüse': 'Fruit & veg', 'Brot & Backwaren': 'Bread & bakery', 'Kühlregal': 'Chilled', 'Fleisch & Fisch': 'Meat & fish', 'Tiefkühl': 'Frozen',
+  'Nudeln, Reis & Konserven': 'Pasta, rice & tins', 'Backen & Gewürze': 'Baking & spices', 'Frühstück': 'Breakfast', 'Süßes & Snacks': 'Sweets & snacks',
+  'Getränke': 'Drinks', 'Sonstiges': 'Other', 'Mitnehmen': 'To pick up', 'Haushalt & Putzen': 'Household & cleaning', 'Drogerie': 'Toiletries'
+};
+
+export function t(de, vars = {}) {
+  let s = LANG === 'en' && EN[de] != null ? EN[de] : de;
+  if (s.includes('||')) { const [one, many] = s.split('||'); s = Number(vars.n) === 1 ? one : many; }
+  return s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m));
+}
+export const tg = g => (LANG === 'en' && GROUP_EN[g]) || g;
+export const fmtNum = (n, d = 1) => n.toFixed(d).replace('.', LANG === 'de' ? ',' : '.');
+
+// Statisches HTML übersetzen: Textknoten und Attribute, deren Text genau einem Schlüssel entspricht
+export function translateDom(root = document.body) {
+  document.title = t(document.title);
+  if (LANG === 'de') return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const key = n.nodeValue.trim();
+    if (key && EN[key] != null) n.nodeValue = n.nodeValue.replace(key, t(key));
+  }
+  for (const el of root.querySelectorAll('[placeholder],[aria-label],[title]')) {
+    for (const a of ['placeholder', 'aria-label', 'title']) {
+      const v = el.getAttribute(a);
+      if (v && EN[v] != null) el.setAttribute(a, t(v));
+    }
+  }
+}

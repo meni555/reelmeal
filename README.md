@@ -2,38 +2,39 @@
 
 **English** · [Deutsch](README.de.md)
 
-A shared shopping list to tick off, with a meal plan and recipes. It is a self-hosted PWA, and the interface is in German.
-Navigation at the bottom: **Liste · Plan · Rezepte · Mehr** (list · plan · recipes · more).
+A shared shopping list to tick off, with a meal plan and recipes. It is a self-hosted PWA with an English or German interface (follows the browser language, switchable under **More → Language**).
+Navigation at the bottom: **List · Plan · Recipes · More**.
 
 - **List:** switch between groceries and household items and sort by supermarket layout.
   - The input line at the bottom turns `2 l Milch, Butter, 500 g Hack` into three items, each with quantity, list and aisle.
   - 🎤 voice input.
   - Tap an item to tick it off; ✎ edits or deletes it.
-  - Ticked items move into a collapsed "Erledigt" (done) section after a second, where they can be reset or removed.
+  - Ticked items move into a collapsed "Done" section after a second, where they can be reset or removed.
 - **Plan:** one meal per day. Ingredients go onto the list scaled to the planned servings, and a weekly plan can be suggested.
 - **Recipes:**
   - Import from a link, an Instagram Reel or YouTube Short, or a photo.
   - A searchable library of saved and Mealie recipes.
   - One recipe sheet for everything: rescale servings and deselect ingredients. Pantry staples and items already on the list start deselected.
   - The sheet also shows the steps and has "add to list", "plan" (pick a day) and delete.
-- **More:** device name, push notifications, default servings, AI provider, supermarkets and aisle order, connection status.
+- **More:** language, device name, push notifications, default servings, AI provider, supermarkets and aisle order, connection status.
 - Everything syncs live between devices and works offline; changes are sent once the device is back online.
+- The interface is translated. Keyword matching for aisles, the voice-input rules and AI output are tuned for German; English item names may land in “Other” until you correct them once.
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/list.png" width="200" alt="Shopping list"></td>
-    <td><img src="docs/screenshots/add.png" width="200" alt="Adding items with suggestions"></td>
-    <td><img src="docs/screenshots/recipe.png" width="200" alt="Recipe sheet"></td>
-    <td><img src="docs/screenshots/plan.png" width="200" alt="Meal plan"></td>
+    <td><img src="docs/screenshots/en/list.png" width="200" alt="Shopping list"></td>
+    <td><img src="docs/screenshots/en/add.png" width="200" alt="Adding items with suggestions"></td>
+    <td><img src="docs/screenshots/en/recipe.png" width="200" alt="Recipe sheet"></td>
+    <td><img src="docs/screenshots/en/plan.png" width="200" alt="Meal plan"></td>
   </tr>
   <tr>
     <td align="center">List</td><td align="center">Typing with suggestions</td><td align="center">Recipe sheet</td><td align="center">Meal plan</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/recipes.png" width="200" alt="Recipes and import"></td>
-    <td><img src="docs/screenshots/shopping.png" width="200" alt="Shopping mode"></td>
-    <td><img src="docs/screenshots/list-dark.png" width="200" alt="List in dark mode"></td>
-    <td><img src="docs/screenshots/recipe-dark.png" width="200" alt="Recipe in dark mode"></td>
+    <td><img src="docs/screenshots/en/recipes.png" width="200" alt="Recipes and import"></td>
+    <td><img src="docs/screenshots/en/shopping.png" width="200" alt="Shopping mode"></td>
+    <td><img src="docs/screenshots/en/list-dark.png" width="200" alt="List in dark mode"></td>
+    <td><img src="docs/screenshots/en/recipe-dark.png" width="200" alt="Recipe in dark mode"></td>
   </tr>
   <tr>
     <td align="center">Recipes &amp; import</td><td align="center">Shopping mode</td><td align="center">Dark mode</td><td align="center">Dark mode</td>
@@ -62,11 +63,11 @@ Aisles are assigned from a keyword list (`WORDS` in `public/shared/groups.js`) a
 
 ### AI providers
 
-In the app under **Mehr → KI-Anbindung** (More → AI) you can choose:
+In the app under **More → AI provider** you can choose:
 - Automatic, local (Ollama), Claude, OpenAI, DeepSeek, or off.
 - An API key and, optionally, your own model. The defaults are `claude-opus-5-5`, `gpt-5-mini` and `deepseek-chat`.
 
-"Testen" (test) checks the settings before they are saved.
+"Test" checks the settings before they are saved.
 
 Keys are stored only in `data/ai.json` (mode 600) and are never sent back to the app, which shows just the last 4 characters.
 Anyone who can reach the app can switch providers but cannot read a key.
@@ -94,7 +95,7 @@ On Android it is even simpler: the installed app appears as "Einkauf" in the sha
 **What to expect:**
 - This takes 30 s to 2 min depending on video length and GPU.
 - It runs as a background job, so reverse-proxy timeouts are not a problem, and the app shows the progress.
-- When it is done the recipe sheet opens. "In meinen Rezepten speichern" (save to my recipes) also keeps the steps.
+- When it is done the recipe sheet opens. "Save to my recipes" also keeps the steps.
 
 Instagram serves some Reels only to logged-in users. In that case, put a `cookies.txt` into `data/cookies.txt`:
 - Netscape format, e.g. exported with the "Get cookies.txt LOCALLY" browser extension.
@@ -124,8 +125,8 @@ The service worker (`public/sw.js`) always loads from the server first. Offline,
 
 ## Recipes & Mealie
 
-The **Rezepte** (recipes) section shows two libraries:
-- **Meine Rezepte** (my recipes): imported recipes saved with "In meinen Rezepten speichern". They are stored in `data/recipes.json` together with their steps, and ingredients you deselected count as pantry staples next time.
+The **Recipes** section shows two libraries:
+- **My recipes:** imported recipes saved with "Save to my recipes". They are stored in `data/recipes.json` together with their steps, and ingredients you deselected count as pantry staples next time.
 - **Mealie:** all recipes from Mealie (`MEALIE_URL`, default `http://mealie.local:9925`). To enable it:
   1. In Mealie, create a token under *Profile → API Tokens*.
   2. Put it as `MEALIE_TOKEN=…` into the `.env` next to `docker-compose.yml`.
@@ -133,7 +134,7 @@ The **Rezepte** (recipes) section shows two libraries:
 
 ## Push notifications
 
-Turn them on under **Mehr → Dieses Gerät → Benachrichtigungen einschalten** (More → This device). On iPhone this only works in the installed app.
+Turn them on under **More → This device → Turn on notifications**. On iPhone this only works in the installed app.
 
 Changes from other devices (added, ticked, unticked, removed) are batched:
 - Each change restarts a 30-second timer (`PUSH_DELAY_SECONDS`), and only one message goes out when it expires.
@@ -168,19 +169,19 @@ Without `WHISPER_URL` there is only the text field.
 ## Meal plan
 
 The **Plan** section has one main meal per day: a known recipe (saved or Mealie) or a free-text entry, with servings.
-- "Auf die Liste" (add to list) collects the ingredients of all remaining days of the week:
+- "Add to list" collects the ingredients of all remaining days of the week:
   - scales them to the planned servings, based on the recipe's own servings from Mealie or the recipe page;
   - merges identical ingredients across recipes;
   - marks what is already on the list.
-- "Vorschlagen" (suggest) fills empty days from your known recipes, with AI if available, otherwise at random.
+- "Suggest" fills empty days from your known recipes, with AI if available, otherwise at random.
 
 ## Supermarkets, shopping mode & more
 
 - **Supermarkets** (Aldi, Lidl, Rewe, Edeka, your own): chosen above the list; aisles appear in walking order.
-  - Change the order under **Mehr**.
+  - Change the order under **More**.
   - After two or more trips with a supermarket selected, the app offers a learned order.
-- **Shopping mode** ("Einkaufen" button at the top): larger rows and the screen stays on. Instead of the input line and navigation there is a bar "Im Markt · n offen" (in store · n open) with:
-  - **Abschließen** (finish): removes ticked items; can be undone.
+- **Shopping mode** ("Go shopping" button at the top): larger rows and the screen stays on. Instead of the input line and navigation there is a bar "At Rewe · n left" with:
+  - **Finish:** removes ticked items; can be undone.
   - Pause.
 - **Offline:** changes are kept on the device and sent later. The dot next to the title turns orange while changes are waiting.
 - **Editing:** ✎ on a row opens name, quantity, list, aisle and delete. Learned aisles apply to that item from then on.

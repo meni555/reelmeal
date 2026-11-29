@@ -2,8 +2,9 @@
 import { GROUPS, classify, nameKey, orderedGroups } from '../shared/groups.js';
 import { parseTyped, guessTab } from '../shared/speech.js';
 import { $, $$, esc, rid, store, vibrate, icon, app, state, commit, onRender, onVisible, toast, snapshotItems, go } from './core.js';
+import { t, tg } from './i18n.js';
 
-const LIST_LABEL = { lebensmittel: 'Lebensmittel', haushalt: 'Haushalt' };
+const LIST_LABEL = { lebensmittel: t('Lebensmittel'), haushalt: t('Haushalt') };
 const currentMarket = () => state.markets.find(m => m.id === app.market) || null;
 const recent = new Map();                 // frisch abgehakt: bleibt kurz an Ort und Stelle, dann → „Erledigt“
 let doneOpen = store.get('doneOpen', false);
@@ -12,41 +13,41 @@ let doneOpen = store.get('doneOpen', false);
 function rowHtml(i) {
   return `<div class="row${i.checked ? ' checked' : ''}"><label class="item"><input type="checkbox" data-id="${i.id}"${i.checked ? ' checked' : ''}>` +
     `<span class="box">${icon('check')}</span><span class="txt">${esc(i.name)}${i.note ? `<small>${esc(i.note)}</small>` : ''}</span></label>` +
-    `<button class="edit" data-edit="${i.id}" aria-label="${esc(i.name)} bearbeiten">${icon('pencil')}</button></div>`;
+    `<button class="edit" data-edit="${i.id}" aria-label="${esc(t('{name} bearbeiten', { name: i.name }))}">${icon('pencil')}</button></div>`;
 }
 
 function renderList() {
-  const open = t => state.items.filter(i => i.tab === t && !i.checked).length;
-  for (const t of ['lebensmittel', 'haushalt']) $(`[data-open="${t}"]`).textContent = open(t) || '';
+  const open = tb => state.items.filter(i => i.tab === tb && !i.checked).length;
+  for (const tb of ['lebensmittel', 'haushalt']) $(`[data-open="${tb}"]`).textContent = open(tb) || '';
   $('#listBadge').textContent = open('lebensmittel') + open('haushalt') || '';
   if (app.view !== 'list') return;
 
   $$('#listSeg [data-list]').forEach(b => { const on = b.dataset.list === app.list; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   if (app.market && !state.markets.some(m => m.id === app.market)) app.market = '';
   const sel = $('#marketSel');
-  sel.innerHTML = '<option value="">Standard</option>' + state.markets.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
+  sel.innerHTML = `<option value="">${t('Standard')}</option>` + state.markets.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
   sel.value = app.market;
 
-  const t = app.list, items = state.items.filter(i => i.tab === t);
+  const tab = app.list, items = state.items.filter(i => i.tab === tab);
   const visible = items.filter(i => !i.checked || recent.has(i.id));
   const done = items.filter(i => i.checked && !recent.has(i.id));
   const nOpen = items.filter(i => !i.checked).length, nDone = items.length - nOpen;
-  $('#listInfo').textContent = items.length ? [`${nOpen} offen`, nDone ? `${nDone} erledigt` : ''].filter(Boolean).join(' · ') : '';
+  $('#listInfo').textContent = items.length ? [t('{n} offen', { n: nOpen }), nDone ? t('{n} erledigt', { n: nDone }) : ''].filter(Boolean).join(' · ') : '';
   let html = '';
   if (!items.length) {
-    html = `<div class="empty">${icon('cart')}<b>Noch nichts auf der ${LIST_LABEL[t]}-Liste</b><span>Unten eintippen – z. B. „2 l Milch, Butter“ – oder ${icon('mic')} sprechen.</span></div>`;
+    html = `<div class="empty">${icon('cart')}<b>${t('Noch nichts auf der {list}-Liste', { list: LIST_LABEL[tab] })}</b><span>${t('Unten eintippen – z. B. „2 l Milch, Butter“ – oder {mic} sprechen.', { mic: icon('mic') })}</span></div>`;
   } else if (!visible.length) {
-    html = `<div class="empty ok">${icon('check')}<b>Alles erledigt!</b><span>${done.length} ${done.length === 1 ? 'Artikel' : 'Artikel'} abgehakt.</span></div>`;
+    html = `<div class="empty ok">${icon('check')}<b>${t('Alles erledigt!')}</b><span>${t('{n} Artikel abgehakt.', { n: done.length })}</span></div>`;
   }
-  for (const g of orderedGroups(t, currentMarket())) {
+  for (const g of orderedGroups(tab, currentMarket())) {
     const gi = visible.filter(i => i.group === g);
     if (!gi.length) continue;
-    html += `<section class="group"><h2><span>${esc(g)}</span><small>${gi.filter(i => !i.checked).length || ''}</small></h2>${gi.map(rowHtml).join('')}</section>`;
+    html += `<section class="group"><h2><span>${esc(tg(g))}</span><small>${gi.filter(i => !i.checked).length || ''}</small></h2>${gi.map(rowHtml).join('')}</section>`;
   }
   if (done.length) {
-    html += `<details class="done-sec"${doneOpen ? ' open' : ''}><summary><span>Erledigt</span><b>${done.length}</b>${icon('chevron')}</summary>` +
+    html += `<details class="done-sec"${doneOpen ? ' open' : ''}><summary><span>${t('Erledigt')}</span><b>${done.length}</b>${icon('chevron')}</summary>` +
       `<div class="group">${done.map(rowHtml).join('')}</div>` +
-      `<div class="actions-row"><button class="btn" data-act="reset">${icon('rotate')}Alle zurücksetzen</button><button class="btn danger" data-act="clear">${icon('trash')}Löschen</button></div></details>`;
+      `<div class="actions-row"><button class="btn" data-act="reset">${icon('rotate')}${t('Alle zurücksetzen')}</button><button class="btn danger" data-act="clear">${icon('trash')}${t('Löschen')}</button></div></details>`;
   }
   $('#list').innerHTML = html;
   renderShopBar();
@@ -74,12 +75,12 @@ $('#list').addEventListener('click', e => {
   const ed = e.target.closest('[data-edit]');
   if (ed) return openItem(ed.dataset.edit);
   const act = e.target.closest('[data-act]')?.dataset.act;
-  if (act === 'clear') removeChecked('erledigte Artikel gelöscht', app.list);
+  if (act === 'clear') removeChecked(t('erledigte Artikel gelöscht'), app.list);
   if (act === 'reset') {
     const ids = state.items.filter(i => i.checked && i.tab === app.list).map(i => i.id);
     if (!ids.length) return;
     commit({ type: 'setChecked', ids, checked: false });
-    toast(`${ids.length} Häkchen entfernt`, () => commit({ type: 'setChecked', ids, checked: true }));
+    toast(t('{n} Häkchen entfernt', { n: ids.length }), () => commit({ type: 'setChecked', ids, checked: true }));
   }
 });
 function removeChecked(label, tab) {
@@ -105,9 +106,9 @@ export function addItems(list, { quiet } = {}) {
   const undo = merged.length ? null : () => items.forEach(i => commit({ type: 'delete', id: i.id }));
   if (items.length === 1) {
     const it = items[0], where = it.tab !== app.list ? `${LIST_LABEL[it.tab]} · ` : '';
-    toast(merged.length ? `„${it.name}“ stand schon drauf – Menge ergänzt` : `„${it.name}“ → ${where}${it.group}`, undo);
+    toast(merged.length ? t('„{name}“ stand schon drauf – Menge ergänzt', { name: it.name }) : t('„{name}“ → {where}{group}', { name: it.name, where, group: tg(it.group) }), undo);
   } else {
-    toast(`${items.length} Artikel hinzugefügt${merged.length ? ` (${merged.length} ergänzt)` : ''}`, undo);
+    toast(t('{n} Artikel hinzugefügt', { n: items.length }) + (merged.length ? t(' ({n} ergänzt)', { n: merged.length }) : ''), undo);
   }
   return items;
 }
@@ -148,12 +149,12 @@ input.addEventListener('input', renderSugg);
 // ---------- Artikel bearbeiten ----------
 const itemDlg = $('#itemDlg'), itemForm = $('#itemForm');
 let editId = null, editTab = 'lebensmittel';
-function fillGroups(t, value) {
+function fillGroups(tb, value) {
   const sel = itemForm.group;
-  sel.innerHTML = GROUPS[t].map(g => `<option>${esc(g)}</option>`).join('');
-  sel.value = GROUPS[t].includes(value) ? value : 'Sonstiges';
+  sel.innerHTML = GROUPS[tb].map(g => `<option value="${esc(g)}">${esc(tg(g))}</option>`).join('');
+  sel.value = GROUPS[tb].includes(value) ? value : 'Sonstiges';
 }
-function setItemTab(t) { editTab = t; $$('#itemTab [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === t)); }
+function setItemTab(tb) { editTab = tb; $$('#itemTab [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tb)); }
 export function openItem(id) {
   const it = state.items.find(i => i.id === id); if (!it) return;
   editId = id;
@@ -177,7 +178,7 @@ $('#itemDelete').addEventListener('click', () => {
   const gone = snapshotItems(i => i.id === editId);
   commit({ type: 'delete', id: editId });
   itemDlg.close();
-  toast(`„${gone[0]?.name}“ gelöscht`, () => commit({ type: 'restore', items: gone }));
+  toast(t('„{name}“ gelöscht', { name: gone[0]?.name }), () => commit({ type: 'restore', items: gone }));
 });
 
 // ---------- Einkaufsmodus ----------
@@ -202,32 +203,32 @@ function renderShopBar() {
   if (!app.shopping) return;
   const m = currentMarket(), items = state.items.filter(i => i.tab === app.list);
   const open = items.filter(i => !i.checked).length, checked = state.items.filter(i => i.checked).length;
-  $('#shopTitle').textContent = m ? `Im ${m.name}` : 'Im Markt';
-  $('#shopSub').textContent = open ? `noch ${open} ${LIST_LABEL[app.list]}` : `${LIST_LABEL[app.list]} komplett`;
-  $('#shopFinish').textContent = checked ? `Abschließen (${checked})` : 'Beenden';
+  $('#shopTitle').textContent = m ? t('Im {name}', { name: m.name }) : t('Im Markt');
+  $('#shopSub').textContent = open ? t('noch {n} {list}', { n: open, list: LIST_LABEL[app.list] }) : t('{list} komplett', { list: LIST_LABEL[app.list] });
+  $('#shopFinish').textContent = checked ? t('Abschließen ({n})', { n: checked }) : t('Beenden');
 }
 $('#shopBtn').addEventListener('click', () => {
   setShopping(true);
-  if (!app.market && state.markets.length) toast('Tipp: oben den Markt wählen – die Liste sortiert sich nach dem Laufweg.');
+  if (!app.market && state.markets.length) toast(t('Tipp: oben den Markt wählen – die Liste sortiert sich nach dem Laufweg.'));
 });
 $('#shopPause').addEventListener('click', () => setShopping(false));
-$('#shopFinish').addEventListener('click', () => { removeChecked('erledigte Artikel entfernt'); setShopping(false); });
+$('#shopFinish').addEventListener('click', () => { removeChecked(t('erledigte Artikel entfernt')); setShopping(false); });
 
 // ---------- Teilen ----------
 $('#shareBtn').addEventListener('click', async () => {
-  const lines = ['🛒 Einkaufsliste'];
-  for (const t of ['lebensmittel', 'haushalt']) {
-    for (const g of orderedGroups(t, currentMarket())) {
-      const its = state.items.filter(i => i.tab === t && i.group === g && !i.checked);
+  const lines = ['🛒 ' + t('Einkaufsliste')];
+  for (const tb of ['lebensmittel', 'haushalt']) {
+    for (const g of orderedGroups(tb, currentMarket())) {
+      const its = state.items.filter(i => i.tab === tb && i.group === g && !i.checked);
       if (!its.length) continue;
-      lines.push('', g.toUpperCase(), ...its.map(i => `• ${i.name}${i.note ? ` (${i.note})` : ''}`));
+      lines.push('', tg(g).toUpperCase(), ...its.map(i => `• ${i.name}${i.note ? ` (${i.note})` : ''}`));
     }
   }
-  if (lines.length === 1) return toast('Die Liste ist leer.');
+  if (lines.length === 1) return toast(t('Die Liste ist leer.'));
   const text = lines.join('\n');
-  const copy = async () => { try { await navigator.clipboard.writeText(text); toast('Liste in die Zwischenablage kopiert'); } catch { toast('Teilen nicht möglich'); } };
+  const copy = async () => { try { await navigator.clipboard.writeText(text); toast(t('Liste in die Zwischenablage kopiert')); } catch { toast(t('Teilen nicht möglich')); } };
   try {
-    if (navigator.share) await navigator.share({ title: 'Einkaufsliste', text });
+    if (navigator.share) await navigator.share({ title: t('Einkaufsliste'), text });
     else await copy();
   } catch (e) { if (e.name !== 'AbortError') await copy(); }
 });

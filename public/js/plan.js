@@ -1,5 +1,6 @@
 // Essensplan: Woche, Tag planen, Zutaten auf die Liste, Wochenvorschlag.
 import { $, $$, esc, icon, app, state, commit, onRender, toast, api, isoDate, fmtDay } from './core.js';
+import { t } from './i18n.js';
 import { fetchKnown, knownOptions, knownInfo, openRecipeRef, showPlanIngredients } from './recipes.js';
 
 let weekOffset = 0;
@@ -19,21 +20,21 @@ const emptyDates = () => weekDates(weekOffset).map(isoDate).filter(k => k >= tod
 
 function renderPlan() {
   if (app.view !== 'plan') return;
-  const days = weekDates(weekOffset), t = today();
+  const days = weekDates(weekOffset), td = today();
   const first = days[0], last = days[6];
-  $('#weekLabel').textContent = weekOffset === 0 ? 'Diese Woche' : weekOffset === 1 ? 'Nächste Woche' : weekOffset === -1 ? 'Letzte Woche' : `KW ${isoWeek(first)}`;
+  $('#weekLabel').textContent = weekOffset === 0 ? t('Diese Woche') : weekOffset === 1 ? t('Nächste Woche') : weekOffset === -1 ? t('Letzte Woche') : t('KW {n}', { n: isoWeek(first) });
   $('#weekSub').textContent = `${fmtDay(first, { day: 'numeric', month: 'numeric' })} – ${fmtDay(last, { day: 'numeric', month: 'numeric', year: 'numeric' })}`;
   $('#days').innerHTML = days.map(d => {
     const key = isoDate(d), p = state.plan[key];
-    const cls = ['day', key < t ? 'past' : '', key === t ? 'today' : '', p ? '' : 'free'].join(' ');
-    const wd = `<span class="wd">${fmtDay(d, { weekday: 'short' })}<small>${d.getDate()}.${d.getMonth() + 1}.</small></span>`;
-    if (!p) return `<button class="${cls}" data-day="${key}">${wd}<span class="meal none">${icon('plus')}Essen planen</span></button>`;
-    const sub = [p.recipe ? `${p.servings} Portionen` : 'ohne Rezept', p.recipe?.kind === 'mealie' ? 'Mealie' : ''].filter(Boolean).join(' · ');
-    return `<button class="${cls}" data-day="${key}">${wd}<span class="meal">${esc(p.title)}<small>${sub}</small></span>${p.onList ? `<span class="badge">${icon('check')}Liste</span>` : ''}</button>`;
+    const cls = ['day', key < td ? 'past' : '', key === td ? 'today' : '', p ? '' : 'free'].join(' ');
+    const wd = `<span class="wd">${fmtDay(d, { weekday: 'short' })}<small>${fmtDay(d, { day: 'numeric', month: 'numeric' })}</small></span>`;
+    if (!p) return `<button class="${cls}" data-day="${key}">${wd}<span class="meal none">${icon('plus')}${t('Essen planen')}</span></button>`;
+    const sub = [p.recipe ? t('{n} Portionen', { n: p.servings }) : t('ohne Rezept'), p.recipe?.kind === 'mealie' ? 'Mealie' : ''].filter(Boolean).join(' · ');
+    return `<button class="${cls}" data-day="${key}">${wd}<span class="meal">${esc(p.title)}<small>${sub}</small></span>${p.onList ? `<span class="badge">${icon('check')}${t('Liste')}</span>` : ''}</button>`;
   }).join('');
   const pending = pendingDates();
   $('#weekToList').disabled = !pending.length;
-  $('#weekToList span').textContent = pending.length ? `Auf die Liste (${pending.length})` : 'Alles auf der Liste';
+  $('#weekToList span').textContent = pending.length ? t('Auf die Liste ({n})', { n: pending.length }) : t('Alles auf der Liste');
   $('#suggestWeek').disabled = !emptyDates().length;
 }
 onRender(renderPlan);
@@ -54,13 +55,13 @@ function openMeal(date) {
   setMealServings(p ? p.servings : state.settings.servings || 2);
   $('#mealDelete').hidden = !p;
   $('#mealState').hidden = !(p && p.recipe && p.onList);
-  $('#mealState').textContent = 'Die Zutaten stehen schon auf der Einkaufsliste.';
+  $('#mealState').textContent = t('Die Zutaten stehen schon auf der Einkaufsliste.');
   $('#mealToList').hidden = !(p && p.recipe);
-  $('#mealToList span').textContent = p && p.onList ? 'Zutaten nochmal auf die Liste' : 'Zutaten dieses Tages auf die Liste';
+  $('#mealToList span').textContent = t(p && p.onList ? 'Zutaten nochmal auf die Liste' : 'Zutaten dieses Tages auf die Liste');
   const sel = $('#mealRecipe');
-  sel.innerHTML = '<option value="">Rezepte werden geladen …</option>';
+  sel.innerHTML = `<option value="">${t('Rezepte werden geladen …')}</option>`;
   fetchKnown().then(d => {
-    sel.innerHTML = knownOptions(d, '– kein Rezept –');
+    sel.innerHTML = knownOptions(d, t('– kein Rezept –'));
     const cur = p && p.recipe ? `${p.recipe.kind}/${p.recipe.id}` : '';
     if (cur && ![...sel.options].some(o => o.value === cur)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(cur)}">${esc(p.title)}</option>`);
     sel.value = cur;
@@ -68,7 +69,7 @@ function openMeal(date) {
     $('#mealInfo').hidden = !info; $('#mealInfo').textContent = info;
     updateMealView();
   }).catch(() => {
-    sel.innerHTML = p && p.recipe ? `<option value="${esc(p.recipe.kind + '/' + p.recipe.id)}">${esc(p.title)}</option>` : '<option value="">Offline – keine Rezepte</option>';
+    sel.innerHTML = p && p.recipe ? `<option value="${esc(p.recipe.kind + '/' + p.recipe.id)}">${esc(p.title)}</option>` : `<option value="">${t('Offline – keine Rezepte')}</option>`;
     updateMealView();
   });
   mealDlg.showModal();
@@ -81,12 +82,12 @@ $('#mealView').addEventListener('click', () => { const v = $('#mealRecipe').valu
 function mealFromDialog() {
   const sel = $('#mealRecipe'), v = sel.value;
   if (v) return { title: sel.options[sel.selectedIndex].text, recipe: { kind: v.split('/')[0], id: v.split('/')[1] } };
-  const t = $('#mealText').value.trim();
-  return t ? { title: t, recipe: null } : null;
+  const txt = $('#mealText').value.trim();
+  return txt ? { title: txt, recipe: null } : null;
 }
 $('#mealSave').addEventListener('click', () => {
   const m = mealFromDialog();
-  if (!m) return toast('Rezept wählen oder Eintrag schreiben');
+  if (!m) return toast(t('Rezept wählen oder Eintrag schreiben'));
   commit({ type: 'planSet', date: mealDate, ...m, servings: mealServings });
   mealDlg.close();
 });
@@ -94,7 +95,7 @@ $('#mealDelete').addEventListener('click', () => {
   const prev = state.plan[mealDate], date = mealDate;
   commit({ type: 'planDel', date });
   mealDlg.close();
-  if (prev) toast(`„${prev.title}“ entfernt`, () => commit({ type: 'planSet', date, title: prev.title, recipe: prev.recipe, servings: prev.servings }));
+  if (prev) toast(t('„{title}“ entfernt', { title: prev.title }), () => commit({ type: 'planSet', date, title: prev.title, recipe: prev.recipe, servings: prev.servings }));
 });
 $('#mealToList').addEventListener('click', () => {
   const m = mealFromDialog();
@@ -110,11 +111,11 @@ async function runSuggest() {
   const dates = emptyDates();
   $('#suggestActions').hidden = true; $('#suggestList').hidden = true;
   $('#suggestMsg').className = 'msg';
-  $('#suggestMsg').innerHTML = `<span class="spinner"></span>${app.ai ? 'Die KI stellt eine Woche zusammen …' : 'Wird zusammengestellt …'}`;
+  $('#suggestMsg').innerHTML = `<span class="spinner"></span>${t(app.ai ? 'Die KI stellt eine Woche zusammen …' : 'Wird zusammengestellt …')}`;
   try {
     suggestion = await api('/api/plan/suggest', { dates });
-    $('#suggestMsg').textContent = !suggestion.days.length ? 'Keine freien Tage in dieser Woche.'
-      : suggestion.byAI ? 'Vorschlag der KI aus deinen Rezepten:' : 'Zufällige Auswahl aus deinen Rezepten (zuletzt Gegessenes kommt zuletzt dran):';
+    $('#suggestMsg').textContent = t(!suggestion.days.length ? 'Keine freien Tage in dieser Woche.'
+      : suggestion.byAI ? 'Vorschlag der KI aus deinen Rezepten:' : 'Zufällige Auswahl aus deinen Rezepten (zuletzt Gegessenes kommt zuletzt dran):');
     $('#suggestList').innerHTML = suggestion.days.map((d, n) =>
       `<div class="row"><label class="item"><input type="checkbox" data-s="${n}" checked><span class="box">${icon('check')}</span>` +
       `<span class="txt">${esc(d.title)}<small>${fmtDay(d.date, { weekday: 'long', day: 'numeric', month: 'numeric' })}</small></span></label></div>`

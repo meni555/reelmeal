@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#f4f5f1" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0f1210" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#151311" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Einkauf">
@@ -77,6 +77,7 @@
     <div class="card form">
       <h2>Dieses Gerät</h2>
       <label>Name – erscheint in Benachrichtigungen<input type="text" id="deviceName" maxlength="30" placeholder="z. B. Kim"></label>
+      <label>Sprache<select id="langSel"><option value="auto">Automatisch</option><option value="de">Deutsch</option><option value="en">English</option></select></label>
       <button class="btn" id="pushBtn" hidden></button>
       <p class="hint" id="pushHint" hidden></p>
     </div>

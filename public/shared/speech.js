@@ -5,7 +5,9 @@ import { keywordGroup, nameKey } from './groups.js';
 const NUM = {
   ein: 1, eine: 1, einen: 1, einem: 1, einer: 1, eins: 1, einmal: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, fünf: 5, sechs: 6,
   sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12, fünfzehn: 15, zwanzig: 20, dreißig: 30, vierzig: 40, fünfzig: 50,
-  hundert: 100, tausend: 1000, halb: .5, halbe: .5, halben: .5, halbes: .5, halber: .5, anderthalb: 1.5, eineinhalb: 1.5
+  hundert: 100, tausend: 1000, halb: .5, halbe: .5, halben: .5, halbes: .5, halber: .5, anderthalb: 1.5, eineinhalb: 1.5,
+  // Englisch (Oberfläche auf Englisch)
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, dozen: 12, half: .5
 };
 const SMALL = { ein: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9 };
 function wordNumber(w) {
@@ -23,7 +25,7 @@ function wordNumber(w) {
 
 // gesprochene Einheit → Schreibweise in der Notiz
 const UNITS = [
-  [/^(liter|l)$/i, 'l'], [/^(kilo|kilogramm|kg)$/i, 'kg'], [/^(gramm|g)$/i, 'g'], [/^(milliliter|ml)$/i, 'ml'],
+  [/^(liter|litre|liters|litres|l)$/i, 'l'], [/^(kilo|kilos|kilogramm|kilogram|kilograms|kg)$/i, 'kg'], [/^(gramm|gram|grams|g)$/i, 'g'], [/^(milliliter|millilitre|ml)$/i, 'ml'],
   [/^(packung|packungen|päckchen|pack|packs|pck)$/i, 'Packung'], [/^(flasche|flaschen)$/i, 'Flasche'], [/^(dose|dosen)$/i, 'Dose'],
   [/^becher$/i, 'Becher'], [/^(stück|stk)$/i, 'Stück'], [/^bund$/i, 'Bund'], [/^(glas|gläser)$/i, 'Glas'],
   [/^(beutel|tüte|tüten)$/i, 'Beutel'], [/^(kasten|kisten?)$/i, 'Kasten'], [/^(netz|netze)$/i, 'Netz'], [/^(rolle|rollen)$/i, 'Rolle'],
@@ -93,7 +95,7 @@ function parsePart(part) {
   }
   // "Kasten Wasser", "Packung Nudeln" (ohne Zahl = eins)
   if (amount == null && words.length > 1 && unitOf(words[0])) { amount = 1; unit = unitOf(words.shift()); }
-  if (words[0] && /^(von|an|mit)$/i.test(words[0]) && words.length > 1) words.shift();
+  if (words[0] && /^(von|an|mit|of)$/i.test(words[0]) && words.length > 1) words.shift();
   const name = words.join(' ').trim();
   if (!name || /^(das wars?|das war's|fertig|ende|nichts)$/i.test(name)) return null;
   return { name: cap(name), amount, unit };
@@ -124,7 +126,7 @@ function splitKnownWords(name, history) {
 
 export function parseSpoken(text, history) {
   const segments = [];
-  for (const part of String(text || '').split(/\s*(?:[,;.!?\n]|\bund\b|\bsowie\b|\bdann\b|\baußerdem\b|\bplus\b|\bnoch\b)\s*/i)) {
+  for (const part of String(text || '').split(/\s*(?:[,;.!?\n]|\bund\b|\bsowie\b|\bdann\b|\baußerdem\b|\bplus\b|\bnoch\b|\band\b)\s*/i)) {
     const corrected = CORRECTION_START.test(part.trim());
     const subs = splitOnNumbers(part.trim().replace(CORRECTION_START, ''));
     subs.forEach((sub, i) => segments.push({ text: sub, corrected: corrected && i === 0 }));

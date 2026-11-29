@@ -583,7 +583,7 @@ async function asr(base, audio, type, timeoutMs, opt = {}) {
 // GPU, wenn frei – sonst (oder wenn die GPU scheitert) CPU
 // opt.long: Video statt Sprachnachricht – längere Zeitlimits, Sprache automatisch, kein Einkaufs-Vokabular
 async function transcribe(audio, type, opt = {}) {
-  const asrOpt = opt.long ? { language: null, prompt: false, maxLen: 30000 } : {};
+  const asrOpt = opt.long ? { language: null, prompt: false, maxLen: 30000 } : { language: opt.language || 'de' };
   const gpuTimeout = opt.long ? 300000 : WHISPER_URL ? 60000 : 120000;
   const cpuTimeout = opt.long ? Number(process.env.WHISPER_VIDEO_TIMEOUT_MS || 900000) : Number(process.env.WHISPER_TIMEOUT_MS || 120000);
   if (!WHISPER_URL && !WHISPER_GPU_URL) throw Object.assign(new Error('Keine Spracherkennung eingerichtet (WHISPER_URL).'), { status: 503 });
@@ -927,6 +927,58 @@ async function readBody(req, limit) {
   try { return JSON.parse(buf.toString('utf8') || '{}'); } catch { throw Object.assign(new Error('Ungültiges JSON.'), { status: 400 }); }
 }
 
+// Meldungen für die englische Oberfläche (App schickt x-lang: en). Quelltexte bleiben deutsch.
+const EN_MSG = [
+  [/^Keine KI-Anbindung eingerichtet \(Mehr → KI-Anbindung\)\.$/, 'No AI provider set up (More → AI provider).'],
+  [/^Ollama-Fehler: (.*)$/, 'Ollama error: $1'],
+  [/^Die KI hat keine gültige Antwort geliefert\.$/, 'The AI did not return a valid answer.'],
+  [/^Die KI hat die Anfrage abgelehnt\.$/, 'The AI refused the request.'],
+  [/^Antwort der KI war zu lang\.$/, 'The AI answer was too long.'],
+  [/^DeepSeek kann keine Bilder lesen.*$/, 'DeepSeek cannot read images – choose Claude, OpenAI or Ollama for screenshots.'],
+  [/^(.+): API-Key ungültig\.$/, '$1: invalid API key.'],
+  [/^(.+): Guthaben aufgebraucht\.$/, '$1: credit used up.'],
+  [/^(.+) ist ausgelastet oder das Limit ist erreicht(.*)\.$/, '$1 is busy or the limit has been reached$2.'],
+  [/^Claude: Modell nicht gefunden\.$/, 'Claude: model not found.'],
+  [/^KI ist gerade ausgelastet, bitte gleich nochmal versuchen\.$/, 'The AI is busy right now, please try again shortly.'],
+  [/^KI-Fehler \((.*)\)\.$/, 'AI error ($1).'],
+  [/^Ungültiger Link\.$/, 'Invalid link.'], [/^Nur http\/https-Links\.$/, 'Only http/https links.'],
+  [/^Seite nicht gefunden\.$/, 'Page not found.'], [/^Lokale Adressen sind nicht erlaubt\.$/, 'Local addresses are not allowed.'],
+  [/^Seite antwortet mit Fehler (\d+)\.$/, 'The page answered with error $1.'], [/^Zu viele Weiterleitungen\.$/, 'Too many redirects.'],
+  [/^Kein Rezept auf der Seite gefunden.*$/, 'No recipe found on the page (other pages need an AI provider).'],
+  [/^Für den Screenshot-Import wird eine KI-Anbindung benötigt.*$/, 'Screenshot import needs an AI provider (More → AI provider).'],
+  [/^Bild konnte nicht gelesen werden.*$/, 'Could not read the image (PNG, JPEG, WebP or GIF).'],
+  [/^Wartet auf anderes Video …$/, 'Waiting for another video …'], [/^Video wird geladen …$/, 'Loading video …'],
+  [/^Ton wird verschriftet …$/, 'Transcribing audio …'], [/^KI liest das Rezept \((.*)\) …$/, 'AI is reading the recipe ($1) …'],
+  [/^Für Videos wird die Spracherkennung \(Whisper\) benötigt\.$/, 'Videos need speech recognition (Whisper).'],
+  [/^Das Video ist zu lang \(max\. (\d+) min\) oder konnte nicht geladen werden\.$/, 'The video is too long (max. $1 min) or could not be loaded.'],
+  [/^Im Video-Text steht keine Zutatenliste.*$/, 'The video text has no ingredient list – an AI provider is needed to read what is said (More → AI provider).'],
+  [/^Video-Import ist nicht installiert.*$/, 'Video import is not installed (yt-dlp missing).'],
+  [/^Das Video zu laden hat zu lange gedauert\.$/, 'Loading the video took too long.'],
+  [/^Die Plattform verlangt eine Anmeldung.*$/, 'The platform requires a login for this video (for Instagram a cookies.txt often helps, see README).'],
+  [/^Video nicht gefunden oder nicht öffentlich\.$/, 'Video not found or not public.'], [/^Unter diesem Link ist kein Video\.$/, 'There is no video at this link.'],
+  [/^Video konnte nicht geladen werden\.$/, 'Could not load the video.'],
+  [/^Spracherkennung fehlgeschlagen \((\d+)\)\.$/, 'Speech recognition failed ($1).'],
+  [/^Die Spracherkennung hat zu lange gebraucht\.$/, 'Speech recognition took too long.'], [/^Spracherkennung \(Whisper\) nicht erreichbar\.$/, 'Speech recognition (Whisper) not reachable.'],
+  [/^Keine Spracherkennung eingerichtet \(WHISPER_URL\)\.$/, 'No speech recognition set up (WHISPER_URL).'], [/^Aufnahme ist leer\.$/, 'The recording is empty.'],
+  [/^Rezept braucht Titel und Zutaten\.$/, 'A recipe needs a title and ingredients.'],
+  [/^Mealie lehnt den Zugriff ab \(MEALIE_TOKEN prüfen\)\.$/, 'Mealie refuses access (check MEALIE_TOKEN).'], [/^Mealie nicht erreichbar\.$/, 'Mealie not reachable.'],
+  [/^Rezept nicht in Mealie gefunden\.$/, 'Recipe not found in Mealie.'], [/^Mealie antwortet mit Fehler (\d+)\.$/, 'Mealie answered with error $1.'],
+  [/^Mealie ist nicht eingerichtet\.$/, 'Mealie is not set up.'], [/^Rezept wurde gelöscht\.$/, 'The recipe was deleted.'],
+  [/^Noch keine bekannten Rezepte.*$/, 'No known recipes yet – save recipes or connect Mealie first.'],
+  [/^Anfrage zu groß\.$/, 'Request too large.'], [/^Ungültiges JSON\.$/, 'Invalid JSON.'], [/^Ungültige Push-Anmeldung\.$/, 'Invalid push subscription.'],
+  [/^Rezept nicht gefunden\.$/, 'Recipe not found.'], [/^KI ist ausgeschaltet\.$/, 'AI is switched off.'],
+  [/^Ollama ist nicht eingerichtet \(OLLAMA_URL\)\.$/, 'Ollama is not configured (OLLAMA_URL).'], [/^Bitte einen API-Key eingeben\.$/, 'Please enter an API key.'],
+  [/^Import nicht mehr vorhanden – bitte neu starten\.$/, 'Import no longer available – please start again.'], [/^Nicht gefunden$/, 'Not found'], [/^Fehler$/, 'Error'],
+  [/^GPU ausgelastet \((.*)\)$/, 'GPU busy ($1)'], [/^zu wenig freier GPU-Speicher \((.*)\)$/, 'not enough free GPU memory ($1)'],
+  [/^GPU fehlgeschlagen: (.*)$/, 'GPU failed: $1'], [/^keine GPU eingerichtet$/, 'no GPU set up'], [/^GPU-Status unbekannt$/, 'GPU status unknown']
+];
+const wantsEn = req => /^en/i.test(String(req.headers['x-lang'] || ''));
+function trMsg(msg, req) {
+  if (!msg || !wantsEn(req)) return msg;
+  for (const [re, en] of EN_MSG) if (re.test(msg)) return msg.replace(re, en);
+  return msg;
+}
+
 function json(res, status, obj) {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
   res.end(JSON.stringify(obj));
@@ -955,7 +1007,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' });
       return res.end(await fs.readFile(path.join(__dirname, 'public', 'index.html')));
     }
-    if (req.method === 'GET' && /^\/js\/[a-z]+\.js$/.test(url.pathname)) {
+    if (req.method === 'GET' && /^\/js\/[a-z0-9]+\.js$/.test(url.pathname)) {
       const file = await fs.readFile(path.join(__dirname, 'public', url.pathname.slice(1))).catch(() => null);
       if (file) { res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(file); }
     }
@@ -1010,18 +1062,18 @@ const server = http.createServer(async (req, res) => {
         mealie: null
       };
       if (MEALIE_URL) {
-        try { out.mealie = await mealieList(); } catch (e) { out.mealieError = e.message.includes('Mealie') ? e.message : 'Mealie nicht erreichbar.'; }
+        try { out.mealie = await mealieList(); } catch (e) { out.mealieError = trMsg(e.message.includes('Mealie') ? e.message : 'Mealie nicht erreichbar.', req); }
       }
       return json(res, 200, out);
     }
     let m = /^\/api\/recipes\/(saved|mealie)\/([\w-]{1,200})$/.exec(url.pathname);
     if (m && req.method === 'GET') {
       if (m[1] === 'mealie') {
-        if (!MEALIE_URL) return json(res, 404, { error: 'Mealie ist nicht eingerichtet.' });
+        if (!MEALIE_URL) return json(res, 404, { error: trMsg('Mealie ist nicht eingerichtet.', req) });
         return json(res, 200, await mealieRecipe(m[2]));
       }
       const r = recipes.find(x => x.id === m[2]);
-      return r ? json(res, 200, r) : json(res, 404, { error: 'Rezept nicht gefunden.' });
+      return r ? json(res, 200, r) : json(res, 404, { error: trMsg('Rezept nicht gefunden.', req) });
     }
     if (m && m[1] === 'saved' && req.method === 'DELETE') {
       recipes = recipes.filter(x => x.id !== m[2]); await saveRecipes();
@@ -1057,7 +1109,8 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'POST' && url.pathname === '/api/transcribe') {
       const audio = await readRaw(req, 15_000_000);
-      return json(res, 200, await transcribe(audio, String(req.headers['content-type'] || '')));
+      const r = await transcribe(audio, String(req.headers['content-type'] || ''), { language: wantsEn(req) ? 'en' : 'de' });
+      return json(res, 200, { ...r, why: trMsg(r.why, req) });
     }
     if (req.method === 'POST' && url.pathname === '/api/voice') {
       const body = await readBody(req, 20_000);
@@ -1066,10 +1119,10 @@ const server = http.createServer(async (req, res) => {
     m = /^\/api\/import\/job\/([\da-f]{12})$/.exec(url.pathname);
     if (m && req.method === 'GET') {
       const job = videoJobs.get(m[1]);
-      if (!job) return json(res, 404, { error: 'Import nicht mehr vorhanden – bitte neu starten.' });
-      if (!job.done) return json(res, 200, { done: false, stage: job.stage, s: Math.round((Date.now() - job.t) / 1000) });
+      if (!job) return json(res, 404, { error: trMsg('Import nicht mehr vorhanden – bitte neu starten.', req) });
+      if (!job.done) return json(res, 200, { done: false, stage: trMsg(job.stage, req), s: Math.round((Date.now() - job.t) / 1000) });
       videoJobs.delete(m[1]);
-      return job.error ? json(res, job.status, { error: job.error }) : json(res, 200, { done: true, result: job.result });
+      return job.error ? json(res, job.status, { error: trMsg(job.error, req) }) : json(res, 200, { done: true, result: job.result });
     }
     if (req.method === 'POST' && url.pathname === '/api/import') {
       const body = await readBody(req, 15_000_000);
@@ -1077,12 +1130,12 @@ const server = http.createServer(async (req, res) => {
       const result = body.url ? await importFromUrl(String(body.url)) : await importFromImage(body.image);
       return json(res, 200, result);
     }
-    json(res, 404, { error: 'Nicht gefunden' });
+    json(res, 404, { error: trMsg('Nicht gefunden', req) });
   } catch (e) {
     console.error(req.method, url.pathname, e);
     let msg = e.message || 'Fehler';
     if (e instanceof Anthropic.APIError) msg = e instanceof Anthropic.RateLimitError ? 'KI ist gerade ausgelastet, bitte gleich nochmal versuchen.' : e instanceof Anthropic.AuthenticationError ? 'Claude: API-Key ungültig.' : e instanceof Anthropic.NotFoundError ? 'Claude: Modell nicht gefunden.' : `KI-Fehler (${e.status ?? 'Verbindung'}).`;
-    if (!res.headersSent) json(res, e.status && e.status < 500 && !(e instanceof Anthropic.APIError) ? e.status : 500, { error: msg });
+    if (!res.headersSent) json(res, e.status && e.status < 500 && !(e instanceof Anthropic.APIError) ? e.status : 500, { error: trMsg(msg, req) });
   }
 });
 

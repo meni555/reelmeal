@@ -2,6 +2,7 @@
 // Änderungen laufen als "Ops" durch denselben Reducer wie auf dem Server: sofort lokal angewendet,
 // in einer Warteschlange gespeichert und gesendet, sobald Verbindung besteht.
 import { applyOp, normalize } from '../shared/ops.js';
+import { t, LANG, LOCALE, translateDom } from './i18n.js';
 
 export const $ = (s, root = document) => root.querySelector(s);
 export const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -14,7 +15,7 @@ export const store = {
 };
 export const vibrate = () => { try { navigator.vibrate && navigator.vibrate(10); } catch {} };
 export const isoDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-export const fmtDay = (d, o) => (typeof d === 'string' ? new Date(d + 'T12:00') : d).toLocaleDateString('de-DE', o);
+export const fmtDay = (d, o) => (typeof d === 'string' ? new Date(d + 'T12:00') : d).toLocaleDateString(LOCALE, o);
 
 // ---------- Icons (Linien-Icons, 24er Raster) ----------
 const ICONS = {
@@ -123,9 +124,9 @@ function setServer(s) {
 export function updateDot() {
   const dot = $('#dot'), info = $('#connInfo');
   let cls, text;
-  if (queue.length) { cls = 'wait'; text = `${queue.length} Änderung(en) warten auf Verbindung – werden automatisch gesendet.`; }
-  else if (app.connected) { cls = 'on'; text = 'Verbunden – Änderungen erscheinen sofort auf allen Geräten.'; }
-  else { cls = 'off'; text = 'Keine Verbindung – Änderungen werden auf dem Gerät gespeichert und später gesendet.'; }
+  if (queue.length) { cls = 'wait'; text = t('{n} Änderung(en) warten auf Verbindung – werden automatisch gesendet.', { n: queue.length }); }
+  else if (app.connected) { cls = 'on'; text = t('Verbunden – Änderungen erscheinen sofort auf allen Geräten.'); }
+  else { cls = 'off'; text = t('Keine Verbindung – Änderungen werden auf dem Gerät gespeichert und später gesendet.'); }
   dot.className = 'dot ' + cls; dot.title = text; dot.setAttribute('aria-label', text);
   if (info) info.textContent = text;
 }
@@ -161,20 +162,20 @@ export function startSync() {
 
 // ---------- Server-Aufrufe ----------
 export async function api(path, body) {
-  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-lang': LANG }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'Fehler');
+  if (!r.ok) throw new Error(j.error || t('Fehler'));
   return j;
 }
 export async function getJSON(path) {
-  const r = await fetch(path);
+  const r = await fetch(path, { headers: { 'x-lang': LANG } });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || 'Fehler');
+  if (!r.ok) throw new Error(j.error || t('Fehler'));
   return j;
 }
 
 // ---------- Navigation ----------
-const TITLES = { list: 'Einkaufsliste', plan: 'Essensplan', recipes: 'Rezepte', more: 'Einstellungen' };
+const TITLES = { list: 'Einkauf', plan: 'Essensplan', recipes: 'Rezepte', more: 'Einstellungen' };
 const enterHooks = {};
 export const onEnter = (view, fn) => (enterHooks[view] ||= []).push(fn);
 export function go(view) {
@@ -187,7 +188,7 @@ export function go(view) {
     b.classList.toggle('on', b.dataset.view === view);
     if (b.dataset.view === view) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
-  $('#viewTitle').textContent = TITLES[view];
+  $('#viewTitle').textContent = t(TITLES[view]);
   (enterHooks[view] || []).forEach(fn => fn());
   render();
   if (changed) scrollTo({ top: 0 });
@@ -195,7 +196,7 @@ export function go(view) {
 
 // ---------- Hinweis mit Rückgängig ----------
 let toastTimer = null, toastAction = null;
-export function toast(text, action, label = 'Rückgängig') {
+export function toast(text, action, label = t('Rückgängig')) {
   $('#toastText').textContent = text;
   $('#toastBtn').hidden = !action;
   $('#toastBtn').textContent = label;
@@ -208,6 +209,7 @@ export const snapshotItems = pred => state.items.map((it, index) => ({ ...it, in
 
 // ---------- Allgemeines Setup ----------
 export function setupShell() {
+  translateDom();
   hydrateIcons();
   $('#toastBtn').addEventListener('click', () => {
     const a = toastAction;

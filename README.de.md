@@ -11,24 +11,24 @@ Gemeinsame Einkaufsliste zum Abhaken – mit Essensplan und Rezepten. Navigation
 - **Rezepte:** Import per Link, Reel/Short oder Foto; Bibliothek (gemerkt + Mealie) mit Suche. Ein Rezept-Blatt für
   alles: Portionen umrechnen, Zutaten abwählen (Vorräte und was schon drauf steht sind abgewählt), Zubereitung,
   „Auf die Liste“, „Planen“ (Tag wählen), Löschen.
-- **Mehr:** Gerätename, Benachrichtigungen, Standard-Portionen, KI-Anbindung, Märkte & Laufweg, Verbindung.
+- **Mehr:** Sprache (Deutsch/Englisch, sonst nach Browsersprache), Gerätename, Benachrichtigungen, Standard-Portionen, KI-Anbindung, Märkte & Laufweg, Verbindung.
 - Alles wird zwischen den Geräten live synchronisiert und funktioniert offline (Änderungen werden nachgesendet).
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/list.png" width="200" alt="Einkaufsliste"></td>
-    <td><img src="docs/screenshots/add.png" width="200" alt="Hinzufügen mit Vorschlägen"></td>
-    <td><img src="docs/screenshots/recipe.png" width="200" alt="Rezept-Blatt"></td>
-    <td><img src="docs/screenshots/plan.png" width="200" alt="Essensplan"></td>
+    <td><img src="docs/screenshots/de/list.png" width="200" alt="Einkaufsliste"></td>
+    <td><img src="docs/screenshots/de/add.png" width="200" alt="Hinzufügen mit Vorschlägen"></td>
+    <td><img src="docs/screenshots/de/recipe.png" width="200" alt="Rezept-Blatt"></td>
+    <td><img src="docs/screenshots/de/plan.png" width="200" alt="Essensplan"></td>
   </tr>
   <tr>
     <td align="center">Liste</td><td align="center">Tippen mit Vorschlägen</td><td align="center">Rezept-Blatt</td><td align="center">Essensplan</td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/recipes.png" width="200" alt="Rezepte"></td>
-    <td><img src="docs/screenshots/shopping.png" width="200" alt="Einkaufsmodus"></td>
-    <td><img src="docs/screenshots/list-dark.png" width="200" alt="Liste dunkel"></td>
-    <td><img src="docs/screenshots/recipe-dark.png" width="200" alt="Rezept dunkel"></td>
+    <td><img src="docs/screenshots/de/recipes.png" width="200" alt="Rezepte"></td>
+    <td><img src="docs/screenshots/de/shopping.png" width="200" alt="Einkaufsmodus"></td>
+    <td><img src="docs/screenshots/de/list-dark.png" width="200" alt="Liste dunkel"></td>
+    <td><img src="docs/screenshots/de/recipe-dark.png" width="200" alt="Rezept dunkel"></td>
   </tr>
   <tr>
     <td align="center">Rezepte &amp; Import</td><td align="center">Einkaufsmodus</td><td align="center">Dunkel</td><td align="center">Dunkel</td>
