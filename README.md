@@ -51,19 +51,39 @@ Navigation at the bottom: **List · Plan · Recipes · More**.
 
 Screenshots use sample data.
 
-## Running it
+## Quick start
+
+You need Docker with the Compose plugin. ReelMeal runs on amd64 and arm64 (e.g. a Raspberry Pi 4/5) and needs no GPU.
 
 ```sh
-cp .env.example .env   # optional: change the model or AI provider
-docker compose up -d --build   # listens on port 8090, needs the Docker network "ai" with the Ollama container
+mkdir reelmeal && cd reelmeal
+curl -O https://raw.githubusercontent.com/meni555/reelmeal/main/docker-compose.yml
+docker compose up -d
 ```
 
-The list lives in `./data/list.json`. On first start it is filled from `seed.json`.
+Open `http://<server>:8090`, then go to **More**:
+- **AI provider:** choose Claude, OpenAI or DeepSeek and paste an API key, or use your own Ollama
+  (`OLLAMA_URL=http://host.docker.internal:11434` in a `.env` file next to the compose file).
+  Without AI, recipe pages with structured data and voice input still work.
+- **Mealie:** address and API token, if you use [Mealie](https://mealie.io).
+- **Language:** English or German.
+
+Good to know:
+- **No login.** Everyone who can reach ReelMeal can read and edit the list – that is how a household shares it.
+  Keep it in your LAN or VPN, or put it behind a reverse proxy with authentication (e.g. an access list or Authelia).
+- **HTTPS** is needed for installing it as an app, for the microphone and for push notifications
+  (browsers only allow these on HTTPS or `localhost`). A reverse proxy such as Caddy, Traefik or Nginx Proxy Manager does that.
+- **Voice input and video transcripts** use the bundled Whisper container (CPU, model `small`, about 2 GB RAM).
+  Don't need them? Remove the `whisper` service. **NVIDIA GPU?** Also download
+  [`docker-compose.gpu.yml`](docker-compose.gpu.yml) and start with
+  `docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d`.
+- **Data** (list, recipes, keys, backups) lives in `./data`. **Update:** `docker compose pull && docker compose up -d`.
+- All options are listed in [`.env.example`](.env.example).
 
 ### Recipe import
 
-By default the local Ollama container does the work (`http://ollama:11434` on the Docker network `ai`), using `qwen3.5:4b`.
-The model has to understand images; change it with `OLLAMA_MODEL` in `.env`.
+Recipes are read by the AI provider chosen under **More → AI provider**. With your own Ollama (`OLLAMA_URL`) the default model is
+`qwen3.5:4b`; it has to understand images for screenshots – change it with `OLLAMA_MODEL` in `.env`.
 Aisles are assigned from a keyword list (`WORDS` in `public/shared/groups.js`) and learn from your corrections.
 
 - **Links:** pages with structured recipe data (Chefkoch, Lecker, …) work without any AI.
@@ -109,12 +129,13 @@ Instagram serves some Reels only to logged-in users. In that case, put a `cookie
 - Netscape format, e.g. exported with the "Get cookies.txt LOCALLY" browser extension.
 - Taken from a logged-in Instagram session, ideally a secondary account.
 
-## Building the image
+## Building the image yourself
+
+The image on `ghcr.io/meni555/reelmeal` is built automatically from `main` (amd64 + arm64). To build your own:
 
 ```sh
-docker build -t registry.example.com/you/reelmeal:latest .
-docker push registry.example.com/you/reelmeal:latest
-# then set REELMEAL_IMAGE=registry.example.com/you/reelmeal:latest in .env on the server
+docker build -t reelmeal .
+echo REELMEAL_IMAGE=reelmeal >> .env && docker compose up -d
 ```
 
 ## Local development

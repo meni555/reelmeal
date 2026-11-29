@@ -1,0 +1,36 @@
+# Ergänzung für Server mit NVIDIA-GPU (NVIDIA Container Toolkit nötig):
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
+# Whisper läuft dann auf der GPU (large-v3-turbo, ~1,2 GB VRAM) und weicht auf die CPU aus, wenn die GPU belegt ist.
+services:
+  reelmeal:
+    environment:
+      WHISPER_GPU_URL: http://reelmeal-whisper-gpu:9000
+    # nur "utility": nvidia-smi für den Auslastungs-Check, keine Rechenleistung
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [utility]
+
+  whisper-gpu:
+    image: onerahmet/openai-whisper-asr-webservice:v1.10.0-gpu
+    container_name: reelmeal-whisper-gpu
+    restart: unless-stopped
+    environment:
+      ASR_ENGINE: faster_whisper
+      ASR_MODEL: ${WHISPER_GPU_MODEL:-large-v3-turbo}
+      ASR_DEVICE: cuda
+      ASR_QUANTIZATION: int8
+      ASR_MODEL_PATH: /models
+      MODEL_IDLE_TIMEOUT: 300
+    volumes:
+      - ./whisper-models:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

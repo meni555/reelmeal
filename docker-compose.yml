@@ -1,38 +1,33 @@
+# ReelMeal – Schnellstart:  docker compose up -d   →   http://localhost:8090
+# Läuft ohne Grafikkarte und ohne weitere Dienste. KI-Anbieter, Mealie und Sprache stellst du in der App unter „Mehr“ ein.
+# Mit NVIDIA-GPU zusätzlich:  docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 services:
   reelmeal:
-    build: .
-    # fertiges Image aus einer Registry: REELMEAL_IMAGE in .env setzen, sonst wird lokal gebaut (docker compose up -d --build)
-    image: ${REELMEAL_IMAGE:-reelmeal:latest}
+    image: ${REELMEAL_IMAGE:-ghcr.io/meni555/reelmeal:latest}
     container_name: reelmeal
     restart: unless-stopped
     ports:
-      - "8090:8080"
+      - "${REELMEAL_PORT:-8090}:8080"
     environment:
-      OLLAMA_URL: http://ollama:11434
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
-      MEALIE_URL: ${MEALIE_URL:-}
-      # leer = Mealie ohne Anmeldung; setzen in .env oder in Portainer (Container → Duplicate/Edit → Env)
-      MEALIE_TOKEN: ${MEALIE_TOKEN:-}
-      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+      # Spracheingabe und Video-Mitschrift über den Whisper-Container unten
       WHISPER_URL: http://reelmeal-whisper:9000
-      WHISPER_GPU_URL: http://reelmeal-whisper-gpu:9000
+      # optional: eigenes Ollama, z. B. http://host.docker.internal:11434 – sonst Cloud-KI in der App wählen
+      OLLAMA_URL: ${OLLAMA_URL:-}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3.5:4b}
+      # optional: Mealie lieber in der App unter Mehr → Mealie eintragen (übersteht Updates)
+      MEALIE_URL: ${MEALIE_URL:-}
+      MEALIE_TOKEN: ${MEALIE_TOKEN:-}
+      # Absender für Push-Benachrichtigungen: deine Adresse (https://…) oder mailto:
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
     env_file:
       - path: .env
         required: false
     volumes:
       - ./data:/data
-    networks:
-      - ai
-    # nur "utility": nvidia-smi für den Auslastungs-Check, keine Rechenleistung
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [utility]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
-  # Spracherkennung lokal (Whisper) – Audio verlässt den Server nicht
+  # Spracherkennung lokal (faster-whisper) – Audio verlässt den Server nicht
   whisper:
     image: onerahmet/openai-whisper-asr-webservice:v1.10.0
     container_name: reelmeal-whisper
@@ -43,34 +38,3 @@ services:
       ASR_MODEL_PATH: /models
     volumes:
       - ./whisper-models:/models
-    networks:
-      - ai
-
-  # Whisper auf der GPU – wird genutzt, wenn die GPU frei ist; Modell wird nach 5 min ohne Nutzung entladen
-  whisper-gpu:
-    image: onerahmet/openai-whisper-asr-webservice:v1.10.0-gpu
-    container_name: reelmeal-whisper-gpu
-    restart: unless-stopped
-    environment:
-      ASR_ENGINE: faster_whisper
-      ASR_MODEL: ${WHISPER_GPU_MODEL:-large-v3-turbo}
-      ASR_DEVICE: cuda
-      ASR_QUANTIZATION: int8
-      ASR_MODEL_PATH: /models
-      MODEL_IDLE_TIMEOUT: 300
-    volumes:
-      - ./whisper-models:/models
-    networks:
-      - ai
-    deploy:
-      resources:
-        reservations:
-          devices:
-            - driver: nvidia
-              count: all
-              capabilities: [gpu]
-
-# bestehendes Netz, in dem der Ollama-Container läuft
-networks:
-  ai:
-    external: true
