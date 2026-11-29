@@ -4,7 +4,7 @@ Gemeinsame Einkaufsliste zum Abhaken.
 
 - Häkchen und Artikel werden zwischen allen Geräten live synchronisiert
 - Eigene Artikel hinzufügen; im Modus „Bearbeiten“ einzelne Artikel löschen
-- Rezept-Import per Link oder Screenshot: Zutaten werden als Vorschau angezeigt, Vorräte (Salz, Öl …) sind abgewählt
+- Rezept-Import per Link, Reel/Short oder Screenshot: Zutaten werden als Vorschau angezeigt, Vorräte (Salz, Öl …) sind abgewählt
 
 ## Betrieb
 
@@ -35,6 +35,25 @@ Vorgaben per `.env` sind weiterhin möglich: `ANTHROPIC_API_KEY`, `OPENAI_API_KE
 `CLAUDE_MODEL`, `OPENAI_MODEL`, `DEEPSEEK_MODEL`. „Automatisch“ nimmt Ollama, falls eingerichtet, sonst den ersten
 Anbieter mit Key. DeepSeek liest keine Bilder (kein Screenshot-Import) und hält sich nicht garantiert ans JSON-Schema.
 Mit einem Cloud-Anbieter zerlegt auch die Spracheingabe den Text per KI.
+
+### Rezept aus Reel / Short
+
+In das Link-Feld passt auch ein Link zu einem **Instagram-Reel, YouTube-Short/-Video oder TikTok** (max. 15 min,
+`VIDEO_MAX_SECONDS`). Auf Android geht es noch einfacher: in der installierten App erscheint „Einkauf“ im
+Teilen-Menü von Instagram/YouTube – teilen, und der Import startet sofort.
+
+1. [yt-dlp](https://github.com/yt-dlp/yt-dlp) (im Image unter `/opt/yt-dlp`, aktualisiert sich beim Start und täglich
+   selbst; `YTDLP_AUTO_UPDATE=off` schaltet das ab) lädt nur die Tonspur plus Titel und Beschreibung.
+2. Whisper verschriftet den Ton (GPU/CPU wie bei der Spracheingabe, Sprache wird automatisch erkannt).
+3. Die KI macht aus Beschreibung + Mitschrift Zutaten (mit Mengen, falls genannt) und Zubereitungsschritte.
+   Ohne KI werden nur Zutatenzeilen aus der Beschreibung („200 g Mehl“) übernommen.
+
+Das dauert je nach Länge und GPU 30 s bis 2 min; die App zeigt den Fortschritt (läuft als Hintergrund-Job, kein
+Proxy-Timeout). Danach wie gewohnt: Vorschau, abwählen, „Als bekanntes Rezept merken“ speichert auch die Zubereitung.
+
+Instagram liefert manche Reels nur angemeldet aus. Dann eine `cookies.txt` (Netscape-Format, z. B. per
+Browser-Erweiterung „Get cookies.txt LOCALLY“ aus einer eingeloggten Instagram-Sitzung) nach `data/cookies.txt` legen –
+am besten von einem Zweit-Account.
 
 ## Image bauen
 

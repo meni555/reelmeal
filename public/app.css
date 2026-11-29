@@ -225,3 +225,10 @@ textarea { font: inherit; font-size: 16px; color: var(--text); background: var(-
   h1 { font-size: 1.15rem; } .status #progress { display: none; }
   .toolbar .ico { display: none; } .tabs button { font-size: .82rem; }
 }
+.preview details.steps { margin: 10px 4px 0; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.preview details.steps summary { cursor: pointer; font-weight: 600; }
+.preview details.steps ol { margin: 8px 0 2px; padding-left: 22px; }
+.preview details.steps li { margin: 4px 0; }
+.preview details.steps p { margin: 8px 0 2px; color: var(--muted); font-size: 15px; white-space: pre-wrap; }
+.preview p.src { margin: 10px 4px 0; font-size: 15px; }
+.msg small { color: var(--muted); }

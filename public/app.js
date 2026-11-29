@@ -425,13 +425,31 @@ $('#impForget').addEventListener('click', async () => {
   await fetch('/api/recipes/saved/' + result.from.id, { method: 'DELETE' });
   resetDlg(); loadKnown(); msg('Rezept entfernt.');
 });
+const VIDEO_RE = /^https?:\/\/([\w-]+\.)*(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|facebook\.com|fb\.watch)\//i;
 async function runImport(body) {
-  busy(true); clearPreview(); $('#knownSel').value = '';
+  const video = body.url && VIDEO_RE.test(body.url);
+  busy(true, video ? 'Video wird geladen …' : ''); clearPreview(); $('#knownSel').value = '';
   try {
-    const r = await api('/api/import', body);
+    let r = await api('/api/import', body);
+    // Videos laufen als Hintergrund-Job: Stand abfragen, bis das Rezept fertig ist
+    while (r.job) {
+      const job = r.job;
+      await new Promise(res => setTimeout(res, 1500));
+      if (!dlg.open) return busy(false);
+      const j = await getJSON('/api/import/job/' + job);
+      if (j.done) { r = j.result; break; }
+      busy(true, `${esc(j.stage || 'Video wird verarbeitet …')} <small>${j.s} s</small>`);
+    }
     busy(false);
-    showPreview(r, { kind: 'import', source: body.url || '' });
+    if (r.video && !r.items?.length) return msg(`Im Video „${esc(r.video.title || '')}“ wurde kein Rezept erkannt – weder in der Beschreibung noch im Gesprochenen.`, true);
+    showPreview(r, { kind: 'import', source: body.url || '' }, r.video ? videoIntro(r) : undefined);
   } catch (e) { busy(false); msg(esc(e.message), true); }
+}
+function videoIntro(r) {
+  const v = r.video, s = Math.round(v.ms / 1000);
+  const meta = [v.uploader, v.duration ? `${Math.floor(v.duration / 60)}:${String(Math.round(v.duration % 60)).padStart(2, '0')} min` : '',
+    `verarbeitet in ${s} s` + (v.device === 'keine' ? ' (ohne Mitschrift)' : ` (Ton auf ${v.device === 'gpu' ? 'GPU' : 'CPU'})`)].filter(Boolean).map(esc).join(' · ');
+  return `<b>${esc(r.title || v.title || 'Rezept')}</b><br><small>🎬 ${meta}</small><br>${r.items.length} Zutaten – abwählen, was schon da ist:`;
 }
 $('#impUrlBtn').addEventListener('click', () => {
   let u = $('#impUrl').value.trim();
@@ -477,6 +495,12 @@ function showPreview(r, from, intro) {
       `<select data-g="${n}">${opts}</select></div>`;
   }).join('') + '</div>';
   r.items.forEach((it, n) => { $(`[data-g="${n}"]`).value = GROUPS.lebensmittel.includes(it.group) ? it.group : 'Sonstiges'; });
+  if (r.steps?.length) $('#impPreview').insertAdjacentHTML('beforeend',
+    `<details class="steps"><summary>Zubereitung (${r.steps.length} Schritte)</summary><ol>${r.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`);
+  if (r.video?.transcript) $('#impPreview').insertAdjacentHTML('beforeend',
+    `<details class="steps"><summary>Mitschrift des Videos</summary><p>${esc(r.video.transcript)}</p></details>`);
+  const src = from.source || r.source || '';
+  if (/^https?:\/\//i.test(src)) $('#impPreview').insertAdjacentHTML('beforeend', `<p class="src"><a href="${esc(src)}" target="_blank" rel="noopener">Quelle öffnen ↗</a></p>`);
   $('#impActions').hidden = false; updateAddBtn();
   const week = from.kind === 'week';
   $('#impOpts').hidden = week;
@@ -505,7 +529,7 @@ $('#impAdd').addEventListener('click', () => {
   if (!week && result.title && ($('#impSave').checked || result.from.kind === 'saved')) {
     // Auswahl und Abteilungen merken: abgewählte Zutaten gelten künftig als Vorrat
     api('/api/recipes', {
-      title: result.title, servings: result.servings,
+      title: result.title, servings: result.servings, steps: result.steps,
       source: result.from.source || (result.from.kind === 'mealie' ? '' : result.source || ''),
       items: result.items.map((it, n) => ({ name: it.name, note: it.note, group: $(`[data-g="${n}"]`).value, pantry: !$(`#impPreview input[data-n="${n}"]`).checked }))
     }).then(() => { knownCache = null; }).catch(() => {});
@@ -985,7 +1009,19 @@ if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in
 // ---------- Start ----------
 if (store.get('shopping', false)) setShopping(true);
 recompute();
-fetch('/api/state').then(r => r.json()).then(s => { ai = s.ai; stt = !!s.stt; store.set('stt', stt); setServer(s); }).catch(() => {});
+fetch('/api/state').then(r => r.json()).then(s => { ai = s.ai; stt = !!s.stt; store.set('stt', stt); setServer(s); }).catch(() => {}).finally(sharedLink);
+
+// Aus Instagram/YouTube „Teilen → Einkauf“ (Android, installierte App): /?url=…&text=…
+function sharedLink() {
+  const p = new URLSearchParams(location.search);
+  const link = [p.get('url'), p.get('text'), p.get('title')].join(' ').match(/https?:\/\/\S+/)?.[0];
+  if (!p.has('url') && !p.has('text')) return;
+  history.replaceState(null, '', '/');
+  if (!link) return toast('Im geteilten Inhalt war kein Link.');
+  resetDlg(); loadKnown(); dlg.showModal();
+  $('#impUrl').value = link;
+  runImport({ url: link });
+}
 connect();
 flush();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

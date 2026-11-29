@@ -5,6 +5,7 @@ import path from 'node:path';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import crypto from 'node:crypto';
+import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
@@ -359,6 +360,133 @@ async function importFromImage(dataUrl) {
   ]), cloudAI());
 }
 
+// ---------- Rezept aus Kurzvideo (YouTube Shorts, Instagram Reels, TikTok) ----------
+// yt-dlp lädt nur die Tonspur (bzw. das kleinste Video), Whisper verschriftet, die KI macht aus
+// Beschreibung + Mitschrift Zutaten und Zubereitung.
+const YTDLP = process.env.YTDLP_PATH || 'yt-dlp';
+const COOKIES_FILE = path.join(DATA_DIR, 'cookies.txt'); // optional, z. B. für Instagram (Netscape-Format)
+const VIDEO_MAX_S = Number(process.env.VIDEO_MAX_SECONDS || 900);
+const VIDEO_HOSTS = /(^|\.)(youtube\.com|youtu\.be|instagram\.com|tiktok\.com|facebook\.com|fb\.watch)$/i;
+function isVideoUrl(s) {
+  try { const u = new URL(s); return /^https?:$/.test(u.protocol) && VIDEO_HOSTS.test(u.hostname); } catch { return false; }
+}
+
+function ytdlp(args, timeout) {
+  return new Promise((resolve, reject) => execFile(YTDLP, args, { timeout, maxBuffer: 4_000_000 }, (err, stdout, stderr) => {
+    if (err) return reject(Object.assign(err, { stderr: String(stderr || '') }));
+    resolve(String(stdout || ''));
+  }));
+}
+function videoError(e) {
+  const t = e.stderr || e.message || '';
+  console.error('yt-dlp:', t.trim().split('\n').slice(-3).join(' | '));
+  if (e.code === 'ENOENT') return 'Video-Import ist nicht installiert (yt-dlp fehlt).';
+  if (e.killed) return 'Das Video zu laden hat zu lange gedauert.';
+  if (/login|log in|sign in|cookies|rate.?limit|not available.*account/i.test(t))
+    return 'Die Plattform verlangt eine Anmeldung für dieses Video (für Instagram hilft oft eine cookies.txt, siehe README).';
+  if (/private|unavailable|not available|removed|404/i.test(t)) return 'Video nicht gefunden oder nicht öffentlich.';
+  if (/unsupported url/i.test(t)) return 'Unter diesem Link ist kein Video.';
+  return 'Video konnte nicht geladen werden.';
+}
+
+const VIDEO_SCHEMA = {
+  type: 'object',
+  properties: {
+    title: { type: 'string', description: 'Name des Gerichts auf Deutsch' },
+    servings: { type: 'integer', description: 'Portionen laut Video, 0 wenn nicht genannt' },
+    // Schritte zuerst: wer die Zubereitung schon aufgeschrieben hat, vergisst bei den Zutaten weniger
+    steps: { type: 'array', items: { type: 'string' }, description: 'Zubereitung in kurzen Schritten auf Deutsch' },
+    items: ITEM_SCHEMA.properties.items
+  },
+  required: ['title', 'servings', 'steps', 'items'],
+  additionalProperties: false
+};
+const VIDEO_SYSTEM = `Du bekommst Titel, Beschreibung und die automatische Mitschrift eines kurzen Kochvideos (oft Deutsch, evtl. andere Sprache).
+Erstelle daraus das Rezept auf Deutsch: Titel, Zutaten als Einkaufslisten-Einträge und die Zubereitung in kurzen Schritten.
+Ein Eintrag pro Zutat, Artikelnamen kurz (ohne Mengen und Zubereitungshinweise), passende Supermarkt-Abteilung.
+Jede Zutat, die in der Zubereitung vorkommt, gehört auch in items (Grundzutaten wie Salz, Öl, Wasser mit pantry=true).
+Mengen aus der Beschreibung haben Vorrang vor der Mitschrift; ist keine Menge genannt, bleibt note leer – nichts erfinden.
+Die Mitschrift kann Hörfehler enthalten: offensichtliche Fehler sinnvoll korrigieren.
+Werbung, Links, Hashtags, Rabattcodes und Kanal-Hinweise ignorieren.
+Ist kein Rezept erkennbar, gib leere items und steps zurück.`;
+
+// Ohne KI: Zutatenzeilen aus der Beschreibung ("200 g Mehl", "- 2 Eier")
+function ingredientsFromText(text) {
+  return String(text || '').split('\n')
+    .map(l => l.replace(/^[\s•·*▪️✅➡️👉🔸🔹\-–]+/u, '').trim())
+    .filter(l => l.length < 80 && /^(ca\.\s*)?[\d½¼¾⅓⅔]/.test(l) && !/https?:|#/.test(l))
+    .map(splitIngredient);
+}
+
+// Läuft als Hintergrund-Job (kann Minuten dauern – länger als Proxy-Timeouts); die App fragt den Stand ab.
+let videoQueue = Promise.resolve(); // immer nur ein Video gleichzeitig (Bandbreite, GPU)
+const videoJobs = new Map();
+function startVideoJob(url) {
+  for (const [id, j] of videoJobs) if (Date.now() - j.t > 3600_000) videoJobs.delete(id);
+  const id = newId(), job = { t: Date.now(), stage: 'Wartet auf anderes Video …', done: false };
+  videoJobs.set(id, job);
+  const run = videoQueue.then(() => loadVideo(url, stage => { job.stage = stage; }));
+  videoQueue = run.catch(() => {});
+  run.then(result => Object.assign(job, { done: true, result }),
+    e => { console.error('Video-Import:', e.message); Object.assign(job, { done: true, error: e.message || 'Fehler', status: e.status || 500 }); });
+  return id;
+}
+async function loadVideo(url, progress = () => {}) {
+  progress('Video wird geladen …');
+  if (!WHISPER_URL && !WHISPER_GPU_URL) throw Object.assign(new Error('Für Videos wird die Spracherkennung (Whisper) benötigt.'), { status: 503 });
+  const t0 = Date.now();
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'video-'));
+  try {
+    const args = ['--no-playlist', '--playlist-items', '1', '--no-progress', '--no-warnings', '--no-cache-dir',
+      '-f', 'ba[filesize<60M]/ba[filesize_approx<60M]/ba/b[filesize<120M]/b[filesize_approx<120M]/w',
+      '--max-filesize', '150M', '--match-filter', `duration <=? ${VIDEO_MAX_S}`,
+      '--write-info-json', '--js-runtimes', 'node', '-o', path.join(dir, 'v.%(ext)s'), '--print', 'after_move:filepath'];
+    if (await fs.access(COOKIES_FILE).then(() => true, () => false)) args.push('--cookies', COOKIES_FILE);
+    let file;
+    try { file = (await ytdlp([...args, '--', url], 180000)).trim().split('\n').pop(); }
+    catch (e) { throw Object.assign(new Error(videoError(e)), { status: 422 }); }
+    const info = JSON.parse(await fs.readFile(path.join(dir, 'v.info.json'), 'utf8').catch(() => '{}'));
+    if (!file || !(await fs.access(file).then(() => true, () => false))) {
+      throw Object.assign(new Error(`Das Video ist zu lang (max. ${Math.round(VIDEO_MAX_S / 60)} min) oder konnte nicht geladen werden.`), { status: 422 });
+    }
+    const audio = await fs.readFile(file);
+    const ext = path.extname(file).slice(1).toLowerCase();
+    const loadMs = Date.now() - t0;
+    progress('Ton wird verschriftet …');
+    // Ohne Tonspur (nur Musik-/Bildclip) scheitert Whisper – dann zählt nur die Beschreibung
+    const stt = await transcribe(audio, ext === 'webm' ? 'audio/webm' : ext === 'ogg' || ext === 'opus' ? 'audio/ogg' : 'audio/mp4', { long: true })
+      .catch(e => { if (e.status === 503) throw e; console.error('Video-Mitschrift fehlgeschlagen:', e.message); return { text: '', device: 'keine', why: e.message, ms: 0 }; });
+    const title = clean(info.title || info.fulltitle, 300), description = String(info.description || '').slice(0, 8000);
+    const uploader = clean(info.uploader || info.channel || info.uploader_id, 100);
+    console.log(`Video: ${info.extractor_key || '?'} ${Math.round(info.duration || 0)} s, ${Math.round(audio.length / 1024)} KB, geladen in ${loadMs} ms, ` +
+      `Whisper ${stt.device} ${stt.ms} ms, ${stt.text.length} Zeichen`);
+    const video = { title, uploader, duration: info.duration || null, transcript: stt.text, device: stt.device, why: stt.why, ms: Date.now() - t0 };
+
+    let r;
+    if (aiConfig()) {
+      progress(`KI liest das Rezept (${aiLabel()}) …`);
+      const source = `Videotitel: ${title}\nKanal: ${uploader}\n\nBeschreibung:\n${description || '(keine)'}\n\n` +
+        `Gesprochener Text (automatische Mitschrift):\n${stt.text || '(kein gesprochener Text)'}`;
+      const out = await askAI([{ type: 'text', text: source }], VIDEO_SCHEMA, VIDEO_SYSTEM);
+      r = { ...tidy({ ...out, servings: out.servings || null }, cloudAI()), steps: (Array.isArray(out.steps) ? out.steps : []).map(x => clean(x, 500)).filter(Boolean).slice(0, 40) };
+    } else {
+      const items = ingredientsFromText(description);
+      if (items.length < 2) throw Object.assign(new Error('Im Video-Text steht keine Zutatenliste – um das Gesprochene auszuwerten, wird eine KI-Anbindung benötigt (⚙️ → KI-Anbindung).'), { status: 422 });
+      r = { ...tidy({ title, items }, false), steps: [] };
+    }
+    if (!r.title) r.title = title;
+    return { ...r, source: url, video: { ...video, ms: Date.now() - t0 } };
+  } finally {
+    fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+// yt-dlp muss mit den Plattformen Schritt halten → beim Start und täglich aktualisieren (nur das eigene Binary im Image)
+function updateYtdlp() {
+  if (process.env.YTDLP_AUTO_UPDATE === 'off' || !process.env.YTDLP_PATH) return;
+  ytdlp(['-U'], 120000).then(out => console.log('yt-dlp:', out.trim().split('\n').pop()), e => console.error('yt-dlp-Update fehlgeschlagen:', (e.stderr || e.message).trim().split('\n').pop()));
+}
+
 // ---------- Spracheingabe ----------
 const VOICE_SCHEMA = {
   type: 'object',
@@ -415,16 +543,18 @@ async function gpuBusy() {
   return { busy: false, why: `GPU frei (${util} %, ${free} MB frei)` };
 }
 
-async function asr(base, audio, type, timeoutMs) {
+async function asr(base, audio, type, timeoutMs, opt = {}) {
   const ext = /mp4|m4a|aac/.test(type) ? 'm4a' : /ogg/.test(type) ? 'ogg' : /wav/.test(type) ? 'wav' : 'webm';
   const form = new FormData();
   form.append('audio_file', new Blob([audio], { type: type || 'audio/webm' }), 'aufnahme.' + ext);
   // Häufig gekaufte Artikel als Vokabel-Hinweis – verbessert die Erkennung von Produktnamen deutlich
   const words = Object.values(state.history).sort((a, b) => (b.count || 0) - (a.count || 0)).slice(0, 60).map(h => h.name);
-  const prompt = encodeURIComponent(['Einkaufsliste', ...words].join(', ').slice(0, 600));
+  const q = new URLSearchParams({ task: 'transcribe', output: 'json', vad_filter: 'true', encode: 'true' });
+  if (opt.language !== null) q.set('language', opt.language || 'de');        // null = Sprache erkennen (Videos)
+  if (opt.prompt !== false) q.set('initial_prompt', ['Einkaufsliste', ...words].join(', ').slice(0, 600));
   let res;
   try {
-    res = await fetch(`${base}/asr?task=transcribe&language=de&output=json&vad_filter=true&encode=true&initial_prompt=${prompt}`, {
+    res = await fetch(`${base}/asr?${q}`, {
       method: 'POST', body: form, signal: AbortSignal.timeout(timeoutMs)
     });
   } catch (e) {
@@ -433,11 +563,15 @@ async function asr(base, audio, type, timeoutMs) {
   if (!res.ok) throw new Error(`Spracherkennung fehlgeschlagen (${res.status}).`);
   const body = await res.json().catch(() => ({}));
   const parts = Array.isArray(body.segments) ? body.segments.map(x => String(x.text || '').trim()) : [String(body.text || '').trim()];
-  return clean(parts.filter(t => t && !WHISPER_JUNK.test(t)).join(' '), 2000);
+  return clean(parts.filter(t => t && !WHISPER_JUNK.test(t)).join(' '), opt.maxLen || 2000);
 }
 
 // GPU, wenn frei – sonst (oder wenn die GPU scheitert) CPU
-async function transcribe(audio, type) {
+// opt.long: Video statt Sprachnachricht – längere Zeitlimits, Sprache automatisch, kein Einkaufs-Vokabular
+async function transcribe(audio, type, opt = {}) {
+  const asrOpt = opt.long ? { language: null, prompt: false, maxLen: 30000 } : {};
+  const gpuTimeout = opt.long ? 300000 : WHISPER_URL ? 60000 : 120000;
+  const cpuTimeout = opt.long ? Number(process.env.WHISPER_VIDEO_TIMEOUT_MS || 900000) : Number(process.env.WHISPER_TIMEOUT_MS || 120000);
   if (!WHISPER_URL && !WHISPER_GPU_URL) throw Object.assign(new Error('Keine Spracherkennung eingerichtet (WHISPER_URL).'), { status: 503 });
   if (audio.length < 1000) throw Object.assign(new Error('Aufnahme ist leer.'), { status: 400 });
   const t0 = Date.now();
@@ -448,7 +582,7 @@ async function transcribe(audio, type) {
     if (!g.busy || !WHISPER_URL) {
       try {
         let text;
-        try { text = await asr(WHISPER_GPU_URL, audio, type, WHISPER_URL ? 60000 : 120000); } finally { lastGpuEnd = Date.now(); }
+        try { text = await asr(WHISPER_GPU_URL, audio, type, gpuTimeout, asrOpt); } finally { lastGpuEnd = Date.now(); }
         lastGpuUse = Date.now();
         console.log(`Whisper: GPU – ${why}, ${Date.now() - t0} ms`);
         return { text, device: 'gpu', ms: Date.now() - t0 };
@@ -458,7 +592,7 @@ async function transcribe(audio, type) {
       }
     }
   }
-  const text = await asr(WHISPER_URL, audio, type, Number(process.env.WHISPER_TIMEOUT_MS || 120000));
+  const text = await asr(WHISPER_URL, audio, type, cpuTimeout, asrOpt);
   console.log(`Whisper: CPU – ${why}, ${Date.now() - t0} ms`);
   return { text, device: 'cpu', why, ms: Date.now() - t0 };
 }
@@ -510,9 +644,10 @@ function storeRecipe(body) {
   if (!r.title || !r.items.length) throw Object.assign(new Error('Rezept braucht Titel und Zutaten.'), { status: 400 });
   const source = /^https?:\/\//i.test(body.source || '') ? clean(body.source, 500) : '';
   const servings = Number(body.servings) > 0 ? Math.round(Number(body.servings)) : null;
+  const steps = Array.isArray(body.steps) ? body.steps.map(x => clean(x, 500)).filter(Boolean).slice(0, 40) : null;
   const existing = recipes.find(x => x.title.toLowerCase() === r.title.toLowerCase());
-  if (existing) Object.assign(existing, { items: r.items, source, servings: servings || existing.servings || null });
-  else recipes.push({ id: newId(), title: r.title, source, servings, items: r.items });
+  if (existing) Object.assign(existing, { items: r.items, source, servings: servings || existing.servings || null, ...(steps?.length ? { steps } : {}) });
+  else recipes.push({ id: newId(), title: r.title, source, servings, items: r.items, ...(steps?.length ? { steps } : {}) });
   recipes.sort((a, b) => a.title.localeCompare(b.title, 'de'));
   return saveRecipes();
 }
@@ -905,8 +1040,17 @@ const server = http.createServer(async (req, res) => {
       const body = await readBody(req, 20_000);
       return json(res, 200, await voiceItems(body.text));
     }
+    m = /^\/api\/import\/job\/([\da-f]{12})$/.exec(url.pathname);
+    if (m && req.method === 'GET') {
+      const job = videoJobs.get(m[1]);
+      if (!job) return json(res, 404, { error: 'Import nicht mehr vorhanden – bitte neu starten.' });
+      if (!job.done) return json(res, 200, { done: false, stage: job.stage, s: Math.round((Date.now() - job.t) / 1000) });
+      videoJobs.delete(m[1]);
+      return job.error ? json(res, job.status, { error: job.error }) : json(res, 200, { done: true, result: job.result });
+    }
     if (req.method === 'POST' && url.pathname === '/api/import') {
       const body = await readBody(req, 15_000_000);
+      if (body.url && isVideoUrl(String(body.url))) return json(res, 202, { job: startVideoJob(String(body.url)) });
       const result = body.url ? await importFromUrl(String(body.url)) : await importFromImage(body.image);
       return json(res, 200, result);
     }
@@ -923,4 +1067,5 @@ await loadState();
 await loadAI();
 await loadRecipes();
 await loadPush();
+updateYtdlp(); setInterval(updateYtdlp, 24 * 3600 * 1000).unref();
 server.listen(PORT, () => console.log(`Einkaufsliste läuft auf Port ${PORT} (KI: ${aiLabel() || 'aus'}, Mealie: ${MEALIE_URL || 'aus'}, Whisper: ${[WHISPER_GPU_URL && 'GPU ' + WHISPER_GPU_URL, WHISPER_URL && 'CPU ' + WHISPER_URL].filter(Boolean).join(' / ') || 'aus'})`));

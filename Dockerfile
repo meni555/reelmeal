@@ -2,6 +2,11 @@
 FROM node:22-slim
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080 DATA_DIR=/data
+# yt-dlp (Einzeldatei, bringt Python mit) für den Rezept-Import aus Reels/Shorts; gehört dem node-User,
+# damit es sich zur Laufzeit selbst aktualisieren kann (Plattformen ändern sich ständig)
+ADD --chmod=755 https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux /opt/yt-dlp/yt-dlp
+RUN chown -R node:node /opt/yt-dlp
+ENV YTDLP_PATH=/opt/yt-dlp/yt-dlp
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY server.js seed.json ./
