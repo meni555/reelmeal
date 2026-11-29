@@ -200,9 +200,8 @@ was schon auf der Liste steht. „Vorschlagen“ füllt freie Tage aus den bekan
 - **Vorschläge**: beim Tippen erscheinen häufig gekaufte bzw. passende Artikel als Chips über dem Eingabefeld.
 - **Rückgängig** nach Hinzufügen/Löschen/Abschließen/Zurücksetzen/Planen, **Gerätenamen** in Push-Nachrichten, **Teilen** als Text (Listen auswählen, mit Vorschau).
 
-### Unterstützen & Lizenz
+### Feedback & Lizenz
 
-Wenn dir ReelMeal Zeit spart, kannst du die Entwicklung über [GitHub Sponsors](https://github.com/sponsors/meni555) unterstützen.
 Fehler und Ideen gern als [Issue](https://github.com/meni555/reelmeal/issues).
 
 ReelMeal ist freie Software unter der [GNU AGPL-3.0](LICENSE): nutzen, ändern und selbst betreiben – wer eine geänderte
