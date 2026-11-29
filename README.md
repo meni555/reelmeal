@@ -1,145 +1,200 @@
 # Einkauf
 
-Gemeinsame Einkaufsliste zum Abhaken – mit Essensplan und Rezepten. Navigation unten: **Liste · Plan · Rezepte · Mehr**.
+**English** · [Deutsch](README.de.md)
 
-- **Liste:** Lebensmittel/Haushalt umschalten, Markt-Sortierung, Eingabezeile unten („2 l Milch, Butter, 500 g Hack“ →
-  drei Artikel mit Menge, Liste und Abteilung), 🎤 Spracheingabe. Antippen = abhaken, ✎ = bearbeiten/löschen.
-  Abgehaktes wandert nach einer Sekunde in „Erledigt“ (dort Zurücksetzen/Löschen).
-- **Plan:** Woche mit einem Essen pro Tag, Zutaten auf die Portionen umgerechnet auf die Liste, Wochenvorschlag.
-- **Rezepte:** Import per Link, Reel/Short oder Foto; Bibliothek (gemerkt + Mealie) mit Suche. Ein Rezept-Blatt für
-  alles: Portionen umrechnen, Zutaten abwählen (Vorräte und was schon drauf steht sind abgewählt), Zubereitung,
-  „Auf die Liste“, „Planen“ (Tag wählen), Löschen.
-- **Mehr:** Gerätename, Benachrichtigungen, Standard-Portionen, KI-Anbindung, Märkte & Laufweg, Verbindung.
-- Alles wird zwischen den Geräten live synchronisiert und funktioniert offline (Änderungen werden nachgesendet).
+A shared shopping list to tick off, with a meal plan and recipes. It is a self-hosted PWA, and the interface is in German.
+Navigation at the bottom: **Liste · Plan · Rezepte · Mehr** (list · plan · recipes · more).
 
-## Betrieb
+- **List:** switch between groceries and household items and sort by supermarket layout.
+  - The input line at the bottom turns `2 l Milch, Butter, 500 g Hack` into three items, each with quantity, list and aisle.
+  - 🎤 voice input.
+  - Tap an item to tick it off; ✎ edits or deletes it.
+  - Ticked items move into a collapsed "Erledigt" (done) section after a second, where they can be reset or removed.
+- **Plan:** one meal per day. Ingredients go onto the list scaled to the planned servings, and a weekly plan can be suggested.
+- **Recipes:**
+  - Import from a link, an Instagram Reel or YouTube Short, or a photo.
+  - A searchable library of saved and Mealie recipes.
+  - One recipe sheet for everything: rescale servings and deselect ingredients. Pantry staples and items already on the list start deselected.
+  - The sheet also shows the steps and has "add to list", "plan" (pick a day) and delete.
+- **More:** device name, push notifications, default servings, AI provider, supermarkets and aisle order, connection status.
+- Everything syncs live between devices and works offline; changes are sent once the device is back online.
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/list.png" width="200" alt="Shopping list"></td>
+    <td><img src="docs/screenshots/add.png" width="200" alt="Adding items with suggestions"></td>
+    <td><img src="docs/screenshots/recipe.png" width="200" alt="Recipe sheet"></td>
+    <td><img src="docs/screenshots/plan.png" width="200" alt="Meal plan"></td>
+  </tr>
+  <tr>
+    <td align="center">List</td><td align="center">Typing with suggestions</td><td align="center">Recipe sheet</td><td align="center">Meal plan</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/recipes.png" width="200" alt="Recipes and import"></td>
+    <td><img src="docs/screenshots/shopping.png" width="200" alt="Shopping mode"></td>
+    <td><img src="docs/screenshots/list-dark.png" width="200" alt="List in dark mode"></td>
+    <td><img src="docs/screenshots/recipe-dark.png" width="200" alt="Recipe in dark mode"></td>
+  </tr>
+  <tr>
+    <td align="center">Recipes &amp; import</td><td align="center">Shopping mode</td><td align="center">Dark mode</td><td align="center">Dark mode</td>
+  </tr>
+</table>
+
+Screenshots use sample data.
+
+## Running it
 
 ```sh
-cp .env.example .env   # optional: Modell oder KI-Anbieter ändern
-docker compose up -d   # läuft auf Port 8090, braucht das Docker-Netz "ai" mit dem Ollama-Container
+cp .env.example .env   # optional: change the model or AI provider
+docker compose up -d   # listens on port 8090, needs the Docker network "ai" with the Ollama container
 ```
 
-Die Liste liegt in `./data/list.json`. Beim ersten Start wird sie aus `seed.json` befüllt.
+The list lives in `./data/list.json`. On first start it is filled from `seed.json`.
 
-### Rezept-Import
+### Recipe import
 
-Läuft über den lokalen Ollama-Container (`http://ollama:11434` im Docker-Netz `ai`) mit `qwen3.5:4b`.
-Das Modell muss Bilder verstehen; ändern über `OLLAMA_MODEL` in `.env`.
-Die Abteilungen werden per Stichwortliste zugeordnet (`GROUP_WORDS` in `server.js`).
+By default the local Ollama container does the work (`http://ollama:11434` on the Docker network `ai`), using `qwen3.5:4b`.
+The model has to understand images; change it with `OLLAMA_MODEL` in `.env`.
+Aisles are assigned from a keyword list (`WORDS` in `public/shared/groups.js`) and learn from your corrections.
 
-- **Link:** Seiten mit Rezept-Daten (Chefkoch, Lecker, …) funktionieren auch ganz ohne KI.
-- **Screenshot und sonstige Seiten:** brauchen die KI. Der erste Import nach einer Pause dauert länger, weil Ollama das Modell erst lädt.
+- **Links:** pages with structured recipe data (Chefkoch, Lecker, …) work without any AI.
+- **Screenshots and other pages:** need an AI provider. The first import after a pause takes longer because Ollama has to load the model.
 
-### KI-Anbieter
+### AI providers
 
-In der App unter **Mehr → KI-Anbindung**: Automatisch, Lokal (Ollama), Claude, OpenAI, DeepSeek oder Aus – mit API-Key
-und optional eigenem Modell (Standard: `claude-opus-5-5`, `gpt-5-mini`, `deepseek-chat`). „Testen“ prüft die Eingabe,
-bevor sie gespeichert wird. Die Keys liegen nur in `data/ai.json` (Rechte 600) und werden der App nie zurückgegeben –
-dort erscheinen nur die letzten 4 Zeichen. Wer die App erreicht, kann den Anbieter wechseln, aber keinen Key auslesen.
+In the app under **Mehr → KI-Anbindung** (More → AI) you can choose:
+- Automatic, local (Ollama), Claude, OpenAI, DeepSeek, or off.
+- An API key and, optionally, your own model. The defaults are `claude-opus-5-5`, `gpt-5-mini` and `deepseek-chat`.
 
-Vorgaben per `.env` sind weiterhin möglich: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` sowie
-`CLAUDE_MODEL`, `OPENAI_MODEL`, `DEEPSEEK_MODEL`. „Automatisch“ nimmt Ollama, falls eingerichtet, sonst den ersten
-Anbieter mit Key. DeepSeek liest keine Bilder (kein Screenshot-Import) und hält sich nicht garantiert ans JSON-Schema.
-Mit einem Cloud-Anbieter zerlegt auch die Spracheingabe den Text per KI.
+"Testen" (test) checks the settings before they are saved.
 
-### Rezept aus Reel / Short
+Keys are stored only in `data/ai.json` (mode 600) and are never sent back to the app, which shows just the last 4 characters.
+Anyone who can reach the app can switch providers but cannot read a key.
 
-In das Link-Feld passt auch ein Link zu einem **Instagram-Reel, YouTube-Short/-Video oder TikTok** (max. 15 min,
-`VIDEO_MAX_SECONDS`). Auf Android geht es noch einfacher: in der installierten App erscheint „Einkauf“ im
-Teilen-Menü von Instagram/YouTube – teilen, und der Import startet sofort.
+**Defaults via `.env`:**
+- Keys: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`.
+- Models: `CLAUDE_MODEL`, `OPENAI_MODEL`, `DEEPSEEK_MODEL`.
 
-1. [yt-dlp](https://github.com/yt-dlp/yt-dlp) (im Image unter `/opt/yt-dlp`, aktualisiert sich beim Start und täglich
-   selbst; `YTDLP_AUTO_UPDATE=off` schaltet das ab) lädt nur die Tonspur plus Titel und Beschreibung.
-2. Whisper verschriftet den Ton (GPU/CPU wie bei der Spracheingabe, Sprache wird automatisch erkannt).
-3. Die KI macht aus Beschreibung + Mitschrift Zutaten (mit Mengen, falls genannt) und Zubereitungsschritte.
-   Ohne KI werden nur Zutatenzeilen aus der Beschreibung („200 g Mehl“) übernommen.
+**Behaviour:**
+- "Automatic" uses Ollama if it is configured, otherwise the first provider that has a key.
+- DeepSeek cannot read images (no screenshot import) and does not reliably follow the JSON schema.
+- With a cloud provider, voice input is also split into items by the AI.
 
-Das dauert je nach Länge und GPU 30 s bis 2 min; die App zeigt den Fortschritt (läuft als Hintergrund-Job, kein
-Proxy-Timeout). Danach wie gewohnt: Vorschau, abwählen, „Als bekanntes Rezept merken“ speichert auch die Zubereitung.
+### Recipes from Reels and Shorts
 
-Instagram liefert manche Reels nur angemeldet aus. Dann eine `cookies.txt` (Netscape-Format, z. B. per
-Browser-Erweiterung „Get cookies.txt LOCALLY“ aus einer eingeloggten Instagram-Sitzung) nach `data/cookies.txt` legen –
-am besten von einem Zweit-Account.
+The link field also accepts **Instagram Reels, YouTube Shorts and videos, and TikTok**. Videos can be up to 15 minutes long (`VIDEO_MAX_SECONDS`).
+On Android it is even simpler: the installed app appears as "Einkauf" in the share sheet of Instagram and YouTube. Share a video there and the import starts right away.
 
-## Image bauen
+1. [yt-dlp](https://github.com/yt-dlp/yt-dlp) downloads only the audio track plus the title and description.
+   It lives at `/opt/yt-dlp` in the image and updates itself on start and once a day; `YTDLP_AUTO_UPDATE=off` disables that.
+2. Whisper transcribes the audio, on GPU or CPU as for voice input, with automatic language detection.
+3. The AI turns the description and transcript into ingredients (with quantities where they are mentioned) and steps.
+   Without AI, only ingredient lines from the description such as `200 g Mehl` are used.
+
+**What to expect:**
+- This takes 30 s to 2 min depending on video length and GPU.
+- It runs as a background job, so reverse-proxy timeouts are not a problem, and the app shows the progress.
+- When it is done the recipe sheet opens. "In meinen Rezepten speichern" (save to my recipes) also keeps the steps.
+
+Instagram serves some Reels only to logged-in users. In that case, put a `cookies.txt` into `data/cookies.txt`:
+- Netscape format, e.g. exported with the "Get cookies.txt LOCALLY" browser extension.
+- Taken from a logged-in Instagram session, ideally a secondary account.
+
+## Building the image
 
 ```sh
 docker build -t registry.example.com/you/einkauf:latest .
 docker push registry.example.com/you/einkauf:latest
 ```
 
-## Lokal entwickeln
+## Local development
 
 ```sh
 npm install
 node server.js   # http://localhost:8080
 ```
 
-## Als App installieren (PWA)
+## Installing as an app (PWA)
 
-Über HTTPS (z. B. `https://shop.example.com`) lässt sich die Liste als App installieren:
-Android/Chrome „Zum Startbildschirm hinzufügen“ bzw. „App installieren“, iOS/Safari „Teilen → Zum Home-Bildschirm“.
-Der Service Worker (`public/sw.js`) lädt immer zuerst vom Server und zeigt offline die zuletzt geladene Liste.
+Served over HTTPS (e.g. `https://shop.example.com`), the list can be installed as an app:
+- **Android/Chrome:** "Install app". Only an installed app shows up in the share sheet.
+- **iOS/Safari:** "Share → Add to Home Screen".
 
-## Rezepte & Mealie
+The service worker (`public/sw.js`) always loads from the server first. Offline, it shows the last loaded list.
 
-Der Bereich **Rezepte** zeigt:
-- **Meine Rezepte** – importierte Rezepte mit „In meinen Rezepten speichern“ (gespeichert in `data/recipes.json`, inkl. Zubereitung; abgewählte Zutaten gelten beim nächsten Mal als Vorrat).
-- **Mealie** – alle Rezepte aus Mealie (`MEALIE_URL`, Standard `http://mealie.local:9925`). Dafür in Mealie unter *Profil → API-Tokens* einen Token erzeugen und als `MEALIE_TOKEN=…` in die `.env` neben der `docker-compose.yml` schreiben, dann `docker compose up -d`.
+## Recipes & Mealie
 
-## Push-Benachrichtigungen
+The **Rezepte** (recipes) section shows two libraries:
+- **Meine Rezepte** (my recipes): imported recipes saved with "In meinen Rezepten speichern". They are stored in `data/recipes.json` together with their steps, and ingredients you deselected count as pantry staples next time.
+- **Mealie:** all recipes from Mealie (`MEALIE_URL`, default `http://mealie.local:9925`). To enable it:
+  1. In Mealie, create a token under *Profile → API Tokens*.
+  2. Put it as `MEALIE_TOKEN=…` into the `.env` next to `docker-compose.yml`.
+  3. Run `docker compose up -d`.
 
-Unter **Mehr → Dieses Gerät → Benachrichtigungen einschalten** (auf dem iPhone nur in der installierten App).
-Änderungen anderer Geräte (hinzugefügt, abgehakt, wieder offen, entfernt) werden gesammelt: Jede Änderung startet
-einen 30-Sekunden-Timer neu (`PUSH_DELAY_SECONDS`), erst wenn er abläuft, geht eine einzige Nachricht raus.
-Wer selbst geändert hat, bekommt keine Nachricht; was sich innerhalb des Fensters aufhebt (hinzugefügt und wieder gelöscht), wird nicht gemeldet.
-Die VAPID-Schlüssel und Anmeldungen liegen in `data/push.json`.
+## Push notifications
 
-## Spracheingabe
+Turn them on under **Mehr → Dieses Gerät → Benachrichtigungen einschalten** (More → This device). On iPhone this only works in the installed app.
 
-🎤 neben dem Eingabefeld: sprechen („zwei Liter Milch, 500 Gramm Hack und Spülmittel“), nochmal tippen zum Beenden (max. 60 s).
-Die Aufnahme geht an den eigenen Server und wird dort mit
-[whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice) (faster-whisper) verschriftet –
-nichts geht an Google o. ä.:
+Changes from other devices (added, ticked, unticked, removed) are batched:
+- Each change restarts a 30-second timer (`PUSH_DELAY_SECONDS`), and only one message goes out when it expires.
+- Whoever made the change gets no message.
+- Changes that cancel out within the window (added, then deleted) are not reported.
 
-- **GPU** (`einkauf-whisper-gpu`, `large-v3-turbo`, int8, ~1,2 GB VRAM, ~1,5 s): wird genommen, wenn die GPU frei ist.
-  Das Modell wird nach 5 min ohne Nutzung aus dem VRAM entladen.
-- **CPU** (`einkauf-whisper`, `small`, ~6 s): wenn die GPU ausgelastet ist (≥ `GPU_BUSY_UTIL`, Standard 40 %), zu wenig
-  VRAM frei hat (< `GPU_MIN_FREE_MB`, Standard 1500) oder einen Fehler liefert.
-- Den Check macht der App-Container mit `nvidia-smi` (nur NVIDIA-Fähigkeit `utility`, keine Rechenleistung) – deshalb
-  basiert das Image auf `node:22-slim` statt Alpine. Das Log zeigt jede Entscheidung (`docker logs einkauf | grep Whisper`),
-  die App zeigt sie unter der Mitschrift.
-- Modelle über `WHISPER_GPU_MODEL` / `WHISPER_MODEL` in `.env`. Die häufigsten Artikel aus dem Verlauf werden als
-  Vokabel-Hinweis mitgegeben.
+VAPID keys and subscriptions are stored in `data/push.json`.
 
-Danach zerlegt der Server den Text in Artikel (Mengen, Zahlwörter, Korrekturen wie „drei, nein vier Zwiebeln“,
-Lebensmittel/Haushalt, Abteilung) – mit Regeln, oder per KI, wenn ein Cloud-Anbieter gewählt ist (`VOICE_AI=off`
-schaltet das ab). Nichts landet ungefragt auf der Liste: erst nach Prüfen, Korrigieren und Abwählen in der Vorschau.
-Ohne `WHISPER_URL` gibt es nur das Textfeld.
+## Voice input
 
-## Essensplan
+🎤 next to the input line: speak ("zwei Liter Milch, 500 Gramm Hack und Spülmittel"), then tap again to stop (max. 60 s).
+The recording goes to your own server and is transcribed there with
+[whisper-asr-webservice](https://github.com/ahmetoner/whisper-asr-webservice) (faster-whisper). Nothing is sent to Google or similar services.
 
-Tab „Essensplan“: pro Tag eine Hauptmahlzeit – bekanntes Rezept (gemerkt/Mealie) oder freier Eintrag, mit Portionen.
-„Auf die Liste“ sammelt die Zutaten aller noch offenen Tage der Woche, rechnet sie auf die Portionen um
-(Rezept-Portionen aus Mealie bzw. der Rezeptseite), addiert gleiche Zutaten über Rezepte hinweg und markiert,
-was schon auf der Liste steht. „Vorschlagen“ füllt freie Tage aus den bekannten Rezepten (mit KI, sonst zufällig).
+- **GPU** (`einkauf-whisper-gpu`, `large-v3-turbo`, int8, ~1.2 GB VRAM, ~1.5 s): used when the GPU is free.
+  The model is unloaded from VRAM after 5 minutes without use.
+- **CPU** (`einkauf-whisper`, `small`, ~6 s): used when the GPU is busy (≥ `GPU_BUSY_UTIL`, default 40 %),
+  has too little free VRAM (< `GPU_MIN_FREE_MB`, default 1500) or returns an error.
+- **The GPU check:**
+  - The app container runs `nvidia-smi`. It needs only the NVIDIA `utility` capability, no compute, which is why the image is based on `node:22-slim` rather than Alpine.
+  - The log shows every decision (`docker logs einkauf | grep Whisper`), and the app shows it below the transcript.
+- **Models:** set with `WHISPER_GPU_MODEL` / `WHISPER_MODEL` in `.env`. The most frequent items from your history are passed to Whisper as a vocabulary hint.
 
-## Märkte, Einkaufsmodus & Co.
+The server then splits the text into items using rules, or the AI when a cloud provider is selected (`VOICE_AI=off` turns that off). It handles:
+- quantities and number words;
+- corrections such as "drei, nein vier Zwiebeln";
+- groceries vs. household, and the aisle.
 
-- **Märkte** (Aldi, Lidl, Rewe, Edeka, eigene): Auswahl über der Liste, Abteilungen in Laufweg-Reihenfolge.
-  Reihenfolge unter **Mehr** änderbar; nach ≥ 2 Einkäufen mit gewähltem Markt wird eine gelernte Reihenfolge angeboten.
-- **Einkaufen** (Knopf oben): größere Zeilen, Bildschirm bleibt an, statt Eingabe und Navigation eine Leiste
-  „Im Markt · n offen“ mit **Abschließen** (entfernt Erledigtes, rückgängig machbar) und Pause.
-- **Offline**: Änderungen werden auf dem Gerät gespeichert und nachgesendet (Punkt neben dem Titel orange = wartet).
-- **Bearbeiten**: ✎ in der Zeile → Name, Menge, Liste, Abteilung, Löschen. Gelernte Abteilungen gelten künftig für den Artikel.
-- **Doppelte**: Steht ein Artikel offen auf der Liste, wird nur die Menge ergänzt (gleiche Einheiten werden addiert).
-- **Vorschläge**: beim Tippen erscheinen häufig gekaufte bzw. passende Artikel als Chips über dem Eingabefeld.
-- **Rückgängig** nach Hinzufügen/Löschen/Abschließen/Zurücksetzen/Planen, **Gerätenamen** in Push-Nachrichten, **Teilen** als Text.
+Nothing goes onto the list unasked: you first review, correct and deselect in the preview.
+Without `WHISPER_URL` there is only the text field.
 
-### Aufbau
+## Meal plan
 
-- `server.js` – HTTP-Server, Sync (SSE), KI, Whisper, Video-Import, Mealie, Push.
-- `public/shared/` – gemeinsame Logik für Server und Gerät: Änderungen (`ops.js`), Abteilungen (`groups.js`),
-  Mengen (`qty.js`), Eingabe-Parser für Getipptes und Gesprochenes (`speech.js`).
-- `public/js/` – App-Module: `core` (Zustand, Sync, Navigation, Toast), `list`, `recipes`, `plan`, `voice`, `settings`;
-  `public/app.js` startet sie. Hintergrund zum Redesign: `docs/REDESIGN.md`.
+The **Plan** section has one main meal per day: a known recipe (saved or Mealie) or a free-text entry, with servings.
+- "Auf die Liste" (add to list) collects the ingredients of all remaining days of the week:
+  - scales them to the planned servings, based on the recipe's own servings from Mealie or the recipe page;
+  - merges identical ingredients across recipes;
+  - marks what is already on the list.
+- "Vorschlagen" (suggest) fills empty days from your known recipes, with AI if available, otherwise at random.
+
+## Supermarkets, shopping mode & more
+
+- **Supermarkets** (Aldi, Lidl, Rewe, Edeka, your own): chosen above the list; aisles appear in walking order.
+  - Change the order under **Mehr**.
+  - After two or more trips with a supermarket selected, the app offers a learned order.
+- **Shopping mode** ("Einkaufen" button at the top): larger rows and the screen stays on. Instead of the input line and navigation there is a bar "Im Markt · n offen" (in store · n open) with:
+  - **Abschließen** (finish): removes ticked items; can be undone.
+  - Pause.
+- **Offline:** changes are kept on the device and sent later. The dot next to the title turns orange while changes are waiting.
+- **Editing:** ✎ on a row opens name, quantity, list, aisle and delete. Learned aisles apply to that item from then on.
+- **Duplicates:** if an item is already open on the list, only its quantity is added (same units are summed).
+- **Suggestions:** while typing, frequently bought or matching items appear as chips above the input line.
+- **Also:** undo after adding, deleting, finishing, resetting and planning; device names in push messages; share the list as text.
+
+### Structure
+
+- `server.js` – HTTP server, sync (SSE), AI, Whisper, video import, Mealie, push.
+- `public/shared/` – logic shared by server and client:
+  - changes (`ops.js`), aisles (`groups.js`) and quantities (`qty.js`);
+  - the input parser for typed and spoken text (`speech.js`).
+- `public/js/` – app modules:
+  - `core` (state, sync, navigation, toast), `list`, `recipes`, `plan`, `voice`, `settings`;
+  - `public/app.js` starts them.
+- `docs/REDESIGN.md` explains the background of the redesign (in German).

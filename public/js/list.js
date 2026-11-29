@@ -203,7 +203,7 @@ function renderShopBar() {
   const m = currentMarket(), items = state.items.filter(i => i.tab === app.list);
   const open = items.filter(i => !i.checked).length, checked = state.items.filter(i => i.checked).length;
   $('#shopTitle').textContent = m ? `Im ${m.name}` : 'Im Markt';
-  $('#shopSub').textContent = `${open} offen · ${checked} erledigt`;
+  $('#shopSub').textContent = open ? `noch ${open} ${LIST_LABEL[app.list]}` : `${LIST_LABEL[app.list]} komplett`;
   $('#shopFinish').textContent = checked ? `Abschließen (${checked})` : 'Beenden';
 }
 $('#shopBtn').addEventListener('click', () => {

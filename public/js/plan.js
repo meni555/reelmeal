@@ -33,7 +33,7 @@ function renderPlan() {
   }).join('');
   const pending = pendingDates();
   $('#weekToList').disabled = !pending.length;
-  $('#weekToList span').textContent = pending.length ? `${pending.length} ${pending.length === 1 ? 'Essen' : 'Essen'} auf die Liste` : 'Alles auf der Liste';
+  $('#weekToList span').textContent = pending.length ? `Auf die Liste (${pending.length})` : 'Alles auf der Liste';
   $('#suggestWeek').disabled = !emptyDates().length;
 }
 onRender(renderPlan);
