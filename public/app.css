@@ -1,31 +1,36 @@
-/* ReelMeal – Papier, Tinte und ein Paprika-Akzent. Flache Flächen, Haarlinien, Serifen-Titel. */
+/* ReelMeal – Aubergine und Safran, Plus Jakarta Sans. Flache Flächen, Haarlinien. */
+@font-face {
+  font-family: "Plus Jakarta Sans"; src: url("/fonts/plus-jakarta-sans.woff2") format("woff2");
+  font-weight: 400 800; font-style: normal; font-display: swap;
+}
 :root {
-  --bg: #f5f1e8; --surface: #fffdf9; --surface-2: #ebe5d7; --field: #faf7f0;
-  --text: #1f1c18; --muted: #756e60; --line: #e1d8c6; --box: #b3a993;
-  --ink: #1f1c18; --on-ink: #fffdf9;
-  --accent: #b9441c; --accent-soft: #f5e2d6; --on-accent: #ffffff;
-  --ok: #557a36; --danger: #a3221b; --warn: #a86a12;
-  --serif: ui-serif, "New York", "Iowan Old Style", Georgia, "Noto Serif", "Droid Serif", serif;
+  --bg: #f7f5f8; --surface: #ffffff; --surface-2: #eee8f1; --field: #faf8fb;
+  --text: #241a2b; --muted: #76687d; --line: #e6dfea; --box: #c0b3c8;
+  --ink: #3b1d4a; --on-ink: #ffffff;
+  --accent: #c97f00; --accent-soft: #fdf0d4; --on-accent: #241a2b;
+  --ok: #3f9d5a; --danger: #c0392b; --warn: #c97f00;
+  --font: "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --display: var(--font);
   --shadow: none;
   --dock-h: 72px; --kb: 0px;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #151311; --surface: #1d1a17; --surface-2: #29251f; --field: #181613;
-    --text: #eee7da; --muted: #a39a89; --line: #332e27; --box: #5d564b;
-    --ink: #eee7da; --on-ink: #151311;
-    --accent: #ec7a50; --accent-soft: #3a2318; --on-accent: #1a0e08;
-    --ok: #93bf6f; --danger: #f07167; --warn: #e0a64b;
+    --bg: #141017; --surface: #1d1722; --surface-2: #2a2230; --field: #18131c;
+    --text: #f1ebf4; --muted: #a698ad; --line: #342b3a; --box: #5e5266;
+    --ink: #cfaee4; --on-ink: #1b1220;
+    --accent: #f5b321; --accent-soft: #3a2a10; --on-accent: #1b1220;
+    --ok: #7ccf8e; --danger: #ff7b6b; --warn: #f5b321;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #151311; --surface: #1d1a17; --surface-2: #29251f; --field: #181613;
-  --text: #eee7da; --muted: #a39a89; --line: #332e27; --box: #5d564b;
-  --ink: #eee7da; --on-ink: #151311;
-  --accent: #ec7a50; --accent-soft: #3a2318; --on-accent: #1a0e08;
-  --ok: #93bf6f; --danger: #f07167; --warn: #e0a64b;
+  --bg: #141017; --surface: #1d1722; --surface-2: #2a2230; --field: #18131c;
+  --text: #f1ebf4; --muted: #a698ad; --line: #342b3a; --box: #5e5266;
+  --ink: #cfaee4; --on-ink: #1b1220;
+  --accent: #f5b321; --accent-soft: #3a2a10; --on-accent: #1b1220;
+  --ok: #7ccf8e; --danger: #ff7b6b; --warn: #f5b321;
   color-scheme: dark;
 }
 
@@ -34,7 +39,7 @@
 html, body { margin: 0; }
 body {
   background: var(--bg); color: var(--text);
-  font: 16px/1.45 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font: 16px/1.45 var(--font);
   -webkit-text-size-adjust: 100%;
 }
 body:has(dialog[open]) { overflow: hidden; }
@@ -56,7 +61,7 @@ svg.ic { width: 1.25em; height: 1.25em; flex: none; fill: none; stroke: currentC
 }
 .brand { display: flex; flex: none; margin-right: -2px; }
 .brand img { width: 34px; height: 34px; display: block; }
-.top h1 { font-family: var(--serif); font-size: 1.75rem; line-height: 1.15; font-weight: 600; letter-spacing: -.01em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.top h1 { font-family: var(--display); font-size: 1.6rem; line-height: 1.15; font-weight: 800; letter-spacing: -.03em; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; margin-top: 3px; }
 .dot.on { background: var(--ok); }
 .dot.off { background: var(--danger); }
@@ -154,8 +159,10 @@ body.shopping .txt { font-size: 1.12rem; }
 .seg.big { margin: 0 0 4px; padding: 0; gap: 18px; border-radius: 0; background: none; border-bottom: 1px solid var(--line); }
 .seg.big button { flex: none; min-height: 44px; padding: 0 2px; border-radius: 0; font-size: 1.02rem; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .seg.big button.on { background: none; box-shadow: none; border-bottom-color: var(--accent); }
-.list-meta > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.list-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin: 0 0 8px; padding-left: 4px; color: var(--muted); font-size: .88rem; }
+.list-meta > span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-meta .icon-btn { color: var(--muted); }
+.list-meta .icon-btn svg.ic { width: 19px; height: 19px; }
+.list-meta { display: flex; align-items: center; gap: 4px; min-height: 40px; margin: 0 0 8px; padding-left: 4px; color: var(--muted); font-size: .88rem; }
 .market { position: relative; display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: 12px; color: var(--muted); cursor: pointer; }
 .market:active { background: var(--surface-2); }
 .market svg.ic { width: 17px; height: 17px; }
@@ -165,7 +172,7 @@ body.shopping .txt { font-size: 1.12rem; }
 
 .empty { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; color: var(--muted); padding: 44px 24px 36px; }
 .empty > svg.ic { width: 40px; height: 40px; stroke-width: 1.4; color: var(--muted); margin-bottom: 6px; }
-.empty b { font-family: var(--serif); font-weight: 600; font-size: 1.25rem; }
+.empty b { font-family: var(--display); font-weight: 800; font-size: 1.2rem; letter-spacing: -.02em; }
 .empty b { color: var(--text); font-size: 1.1rem; }
 .empty span svg.ic { width: 1em; height: 1em; vertical-align: -2px; }
 .empty-s { text-align: center; color: var(--muted); margin: 24px 0; }
@@ -218,7 +225,7 @@ body.shopping .shopbar { display: flex; }
 
 /* ---------- Essensplan ---------- */
 .weeknav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 14px; text-align: center; }
-.weeknav b { display: block; font-family: var(--serif); font-weight: 600; font-size: 1.15rem; }
+.weeknav b { display: block; font-family: var(--display); font-weight: 800; font-size: 1.1rem; letter-spacing: -.02em; }
 .weeknav small { display: block; color: var(--muted); font-size: .82rem; }
 .days { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 .day { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 10px 14px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; }
@@ -238,7 +245,7 @@ body.shopping .shopbar { display: flex; }
 
 /* ---------- Rezepte ---------- */
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 14px; }
-.card h2 { margin: 0 0 2px; font-family: var(--serif); font-weight: 600; font-size: 1.2rem; }
+.card h2 { margin: 0 0 2px; font-family: var(--display); font-weight: 800; font-size: 1.12rem; letter-spacing: -.02em; }
 .card.import { display: grid; gap: 10px; }
 .card.import .hint { margin-top: -6px; }
 .card.busy { border-color: var(--accent); }
@@ -300,7 +307,7 @@ dialog.tall[open] { height: 92dvh; }
 @media (min-width: 640px) { dialog.tall[open] { height: auto; } }
 dialog::backdrop { background: rgb(0 0 0 / .45); }
 .dlg-head { display: flex; align-items: center; gap: 4px; padding: 14px 8px 6px 18px; }
-.dlg-head h3 { flex: 1; margin: 0; font-family: var(--serif); font-weight: 600; font-size: 1.35rem; outline: none; min-width: 0; overflow-wrap: anywhere; }
+.dlg-head h3 { flex: 1; margin: 0; font-family: var(--display); font-weight: 800; font-size: 1.28rem; letter-spacing: -.02em; outline: none; min-width: 0; overflow-wrap: anywhere; }
 .dlg-head .icon-btn { color: var(--muted); }
 .dlg-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 16px 16px; }
 .dlg-actions { display: flex; gap: 8px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
@@ -324,7 +331,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 #rItems .row.off .txt { color: var(--muted); }
 #rItems .row.off .box { opacity: .7; }
 .onlist { color: var(--accent); }
-.pantry { color: var(--warn); }
+.pantry { color: var(--muted); font-style: italic; }
 #rItemsHint { margin: 8px 2px 0; }
 .fold { margin-top: 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
 .fold summary { min-height: 48px; display: flex; align-items: center; gap: 6px; font-weight: 650; cursor: pointer; }

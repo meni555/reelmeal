@@ -173,7 +173,7 @@ export async function getJSON(path) {
 }
 
 // ---------- Navigation ----------
-const TITLES = { list: 'Einkauf', plan: 'Essensplan', recipes: 'Rezepte', more: 'Einstellungen' };
+const TITLES = { list: 'ReelMeal', plan: 'Essensplan', recipes: 'Rezepte', more: 'Einstellungen' };
 const enterHooks = {};
 export const onEnter = (view, fn) => (enterHooks[view] ||= []).push(fn);
 export function go(view) {

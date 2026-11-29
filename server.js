@@ -996,6 +996,7 @@ const STATIC = {
   '/manifest.webmanifest': ['application/manifest+json; charset=utf-8', 'no-cache'],
   '/icon.svg': ['image/svg+xml', 'public, max-age=86400'],
   '/favicon.svg': ['image/svg+xml', 'public, max-age=86400'],
+  '/fonts/plus-jakarta-sans.woff2': ['font/woff2', 'public, max-age=2592000, immutable'],
   '/logo-mark.svg': ['image/svg+xml', 'public, max-age=86400'],
   '/logo-mark-dark.svg': ['image/svg+xml', 'public, max-age=86400'],
   '/icon-192.png': ['image/png', 'public, max-age=86400'],

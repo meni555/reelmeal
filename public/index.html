@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#f5f1e8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#151311" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f7f5f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141017" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="ReelMeal">
@@ -12,6 +12,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preload" href="/fonts/plus-jakarta-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/app.css">
 <title>ReelMeal</title>
 </head>
@@ -19,10 +20,9 @@
 
 <header class="top">
   <picture class="brand"><source media="(prefers-color-scheme: dark)" srcset="/logo-mark-dark.svg"><img src="/logo-mark.svg" alt="ReelMeal" width="34" height="34"></picture>
-  <h1 id="viewTitle">Einkaufsliste</h1>
+  <h1 id="viewTitle">ReelMeal</h1>
   <span class="dot" id="dot" role="img" aria-label="Verbindung"></span>
   <div class="top-actions">
-    <button class="icon-btn" id="shareBtn" data-only="list" aria-label="Liste teilen"><i data-icon="share"></i></button>
     <button class="pill" id="shopBtn" data-only="list"><i data-icon="cart"></i>Einkaufen</button>
   </div>
 </header>
@@ -37,6 +37,7 @@
     <div class="list-meta">
       <span id="listInfo"></span>
       <label class="market" title="Sortierung nach Laufweg im Markt"><i data-icon="store"></i><select id="marketSel" aria-label="Markt (Sortierung)"></select><i data-icon="chevron"></i></label>
+      <button class="icon-btn" id="shareBtn" aria-label="Liste teilen"><i data-icon="share"></i></button>
     </div>
     <div id="list"></div>
   </section>
