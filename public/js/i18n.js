@@ -54,7 +54,7 @@ const EN = {
   'Bild konnte nicht geladen werden.': 'Could not load the image.', 'Gemerkt': 'Saved', 'Video': 'Video', '(Rezept für {n})': '(recipe for {n})',
   '({n} Schritte)': '(one step)||({n} steps)', 'Zutaten': 'Ingredients', 'Zubereitung': 'Method', 'Mitschrift des Videos': 'Video transcript',
   'Abgewählt: Vorräte und was schon auf der Liste steht.': 'Unticked: pantry staples and what is already on the list.',
-  'In meinen Rezepten speichern': 'Save to my recipes', 'Auch in meinen Rezepten speichern (mit meiner Auswahl)': 'Also save to my recipes (with my selection)',
+  'In meinen Rezepten speichern': 'Save to my recipes', 'Beim Hinzufügen zur Liste auch speichern': 'Also save when adding to the list', '„{title}“ in deinen Rezepten gespeichert': 'Saved “{title}” to your recipes', 'Auch in meinen Rezepten speichern (mit meiner Auswahl)': 'Also save to my recipes (with my selection)',
   'Rezept löschen': 'Delete recipe', 'Planen': 'Plan', 'Keine': 'None', 'Alle': 'All', 'steht schon drauf': 'already on list', 'Vorrat': 'pantry',
   '{n} auf die Liste': 'Add one to list||Add {n} to list', 'Nichts ausgewählt': 'Nothing selected', '{n} Zutaten auf die Liste gesetzt': 'Added one ingredient to the list||Added {n} ingredients to the list',
   '„{title}“ aus deinen Rezepten löschen?': 'Delete “{title}” from your recipes?', '„{title}“ gelöscht': '“{title}” deleted', 'Löschen hat nicht geklappt.': 'Deleting failed.',

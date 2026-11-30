@@ -174,7 +174,8 @@ export function showRecipe(r, from) {
   // Merken / Löschen
   $('#rSaveRow').hidden = !(from.kind === 'import' || from.kind === 'mealie');
   $('#rSave').checked = from.kind === 'import';
-  $('#rSaveLabel').textContent = t(from.kind === 'mealie' ? 'Auch in meinen Rezepten speichern (mit meiner Auswahl)' : 'In meinen Rezepten speichern');
+  $('#rSaveLabel').textContent = t(from.kind === 'mealie' ? 'Auch in meinen Rezepten speichern (mit meiner Auswahl)' : 'Beim Hinzufügen zur Liste auch speichern');
+  $('#rSaveOnly').hidden = from.kind !== 'import';
   $('#rDelete').hidden = from.kind !== 'saved';
   $('#rPlan').hidden = week;
   $('#rItemsHint').hidden = week;
@@ -220,13 +221,15 @@ dlg.addEventListener('click', e => {
   renderIngredients();
 });
 
-// Gemerkte Rezepte speichern (abgewählte Zutaten gelten künftig als Vorrat) – gibt die ID zurück
+// Gemerkte Rezepte speichern (abgewählte Zutaten gelten künftig als Vorrat) – gibt die ID zurück.
+// Was nur abgewählt ist, weil es gerade auf der Liste steht, wird dadurch nicht zum Vorrat.
 async function saveRecipe() {
   const { r, from } = cur;
+  const pantry = (it, n) => cur.sel[n] ? false : (it.onList ?? onListNow(it.name)) ? !!it.pantry : true;
   const res = await api('/api/recipes', {
     title: r.title, servings: cur.base, steps: r.steps,
     source: from.source || (r.source && !/^mealie:/.test(r.source) ? r.source : ''),
-    items: r.items.map((it, n) => ({ name: it.name, note: it.note, group: it.group, pantry: !cur.sel[n] }))
+    items: r.items.map((it, n) => ({ name: it.name, note: it.note, group: it.group, pantry: pantry(it, n) }))
   });
   invalidateKnown();
   return res.id;
@@ -253,6 +256,19 @@ $('#rAdd').addEventListener('click', () => {
   go('list');
 });
 
+// Nur speichern – ohne Liste oder Plan
+$('#rSaveOnly').addEventListener('click', async () => {
+  if (!cur || cur.from.kind !== 'import') return;
+  const b = $('#rSaveOnly'); b.disabled = true;
+  try {
+    await saveRecipe();
+    dlg.close();
+    toast(t('„{title}“ in deinen Rezepten gespeichert', { title: cur.r.title || t('Rezept') }));
+    if (app.view === 'recipes') renderLibrary(true);
+  } catch (e) { rMsg(esc(e.message), true); }
+  finally { b.disabled = false; }
+});
+
 $('#rDelete').addEventListener('click', async () => {
   if (!cur || cur.from.kind !== 'saved') return;
   if (!await ask({ title: t('„{title}“ aus deinen Rezepten löschen?', { title: cur.r.title }), ok: t('Löschen'), danger: true })) return;
@@ -275,7 +291,7 @@ $('#rPlan').addEventListener('click', async () => {
     else {
       ref = { kind: 'saved', id: await saveRecipe() };
       cur.from = { ...cur.from, kind: 'saved', id: ref.id };
-      $('#rSaveRow').hidden = true; $('#rDelete').hidden = false; // ist jetzt gemerkt – Auswahl bleibt
+      $('#rSaveRow').hidden = true; $('#rSaveOnly').hidden = true; $('#rDelete').hidden = false; // ist jetzt gemerkt – Auswahl bleibt
     }
   } catch (e) { return rMsg(esc(e.message), true); }
   openDayPicker(ref, cur.r.title, cur.servings || state.settings.servings || 2);
