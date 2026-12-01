@@ -10,6 +10,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import Anthropic from '@anthropic-ai/sdk';
 import webpush from 'web-push';
+import jpeg from 'jpeg-js';
 import { GROUPS, OLD_GROUPS, PANTRY_RE, classify, keywordGroup, nameKey } from './public/shared/groups.js';
 import { mergeNotes, scaleNote, addLabel } from './public/shared/qty.js';
 import { normalize, applyOp, clean } from './public/shared/ops.js';
@@ -291,7 +292,8 @@ function isPrivateIp(ip) {
   return l === '::1' || l === '::' || l.startsWith('fc') || l.startsWith('fd') || l.startsWith('fe80') || l.startsWith('::ffff:');
 }
 
-async function fetchPage(url) {
+// Abruf fremder Adressen: nur http(s), keine lokalen Ziele – auch nicht über Weiterleitungen
+async function guardedFetch(url, headers = {}) {
   let u;
   try { u = new URL(url); } catch { throw new Error('Ungültiger Link.'); }
   for (let hop = 0; hop < 5; hop++) {
@@ -302,14 +304,18 @@ async function fetchPage(url) {
     const res = await fetch(u, {
       redirect: 'manual',
       signal: AbortSignal.timeout(15000),
-      headers: { 'user-agent': 'Mozilla/5.0 (Einkaufsliste Rezept-Import)', 'accept-language': 'de,en;q=0.8' }
+      headers: { 'user-agent': 'Mozilla/5.0 (Einkaufsliste Rezept-Import)', 'accept-language': 'de,en;q=0.8', ...headers }
     });
     if (res.status >= 300 && res.status < 400 && res.headers.get('location')) { u = new URL(res.headers.get('location'), u); continue; }
-    if (!res.ok) throw new Error(`Seite antwortet mit Fehler ${res.status}.`);
-    const buf = await res.arrayBuffer();
-    return new TextDecoder().decode(buf.slice(0, 3_000_000));
+    return res;
   }
   throw new Error('Zu viele Weiterleitungen.');
+}
+async function fetchPage(url) {
+  const res = await guardedFetch(url);
+  if (!res.ok) throw new Error(`Seite antwortet mit Fehler ${res.status}.`);
+  const buf = await res.arrayBuffer();
+  return new TextDecoder().decode(buf.slice(0, 3_000_000));
 }
 
 function findRecipeJsonLd(html) {
@@ -325,7 +331,7 @@ function findRecipeJsonLd(html) {
   };
   while ((m = re.exec(html))) { try { walk(JSON.parse(m[1])); } catch {} }
   const r = out.find(x => Array.isArray(x.recipeIngredient) && x.recipeIngredient.length);
-  return r ? { title: clean(r.name, 200), servings: parseServings(r.recipeYield), ingredients: r.recipeIngredient.map(s => clean(s, 200)).filter(Boolean), steps: parseSteps(r.recipeInstructions) } : null;
+  return r ? { title: clean(r.name, 200), servings: parseServings(r.recipeYield), ingredients: r.recipeIngredient.map(s => clean(s, 200)).filter(Boolean), steps: parseSteps(r.recipeInstructions), image: ldImage(r.image) } : null;
 }
 
 // recipeInstructions: Text, Liste aus Texten, HowToStep oder HowToSection mit itemListElement
@@ -393,12 +399,165 @@ async function importFromUrl(url) {
   const html = await fetchPage(url);
   const ld = findRecipeJsonLd(html);
   // Strukturierte Rezeptdaten direkt auswerten; nur Claude ist dabei besser als die Regeln
-  if (ld && !cloudAI()) return { ...tidy({ title: ld.title, servings: ld.servings, items: ld.ingredients.map(splitIngredient) }, false), steps: ld.steps };
+  if (ld && !cloudAI()) return { ...tidy({ title: ld.title, servings: ld.servings, items: ld.ingredients.map(splitIngredient) }, false), steps: ld.steps, ...await photo(pageImage(html, ld, url)) };
   if (!aiConfig()) throw new Error('Kein Rezept auf der Seite gefunden (für andere Seiten wird eine KI-Anbindung benötigt).');
+  const img = photo(pageImage(html, ld, url)); // läuft parallel zur KI
   const source = ld
     ? `Rezept "${ld.title}" – Zutaten:\n${ld.ingredients.join('\n')}`
     : `Text einer Rezeptseite (${url}):\n\n${htmlToText(html).slice(0, cloudAI() ? 60000 : 15000)}`;
-  return { ...tidy(await askAI([{ type: 'text', text: source }]), cloudAI()), servings: ld?.servings || null, steps: ld?.steps || [] };
+  return { ...tidy(await askAI([{ type: 'text', text: source }]), cloudAI()), servings: ld?.servings || null, steps: ld?.steps || [], ...await img };
+}
+
+// ---------- Rezeptfotos ----------
+// Liegen in data/images, Name = Hash des Inhalts. JPEGs werden auf max. 1280 px verkleinert und bekommen ein
+// quadratisches Vorschaubild (…-t.jpg) für die Bibliothek; andere Formate werden unverändert abgelegt.
+const IMG_DIR = path.join(DATA_DIR, 'images');
+const IMG_MAX = 1280, IMG_THUMB = 160, IMG_BYTES = 8_000_000;
+const IMG_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif' };
+const exists = f => fs.access(f).then(() => true, () => false);
+
+function sniffImage(b) {
+  if (b.length < 12) return null;
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'jpg';
+  if (b[0] === 0x89 && b.toString('latin1', 1, 4) === 'PNG') return 'png';
+  if (b.toString('latin1', 0, 4) === 'GIF8') return 'gif';
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'webp';
+  if (b.toString('latin1', 4, 8) === 'ftyp' && /^avi[fs]$/.test(b.toString('latin1', 8, 12))) return 'avif';
+  return null;
+}
+// Ausschnitt (sx, sy, sw, sh) auf w×h bringen – Mittelwert über die Quellpixel, gut zum Verkleinern
+function resample(src, sx, sy, sw, sh, w, h) {
+  const out = Buffer.alloc(w * h * 4), d = src.data, W = src.width;
+  for (let y = 0; y < h; y++) {
+    const y0 = sy + Math.floor(y * sh / h), y1 = Math.max(y0 + 1, sy + Math.floor((y + 1) * sh / h));
+    for (let x = 0; x < w; x++) {
+      const x0 = sx + Math.floor(x * sw / w), x1 = Math.max(x0 + 1, sx + Math.floor((x + 1) * sw / w));
+      let r = 0, g = 0, b = 0, n = 0;
+      for (let yy = y0; yy < y1; yy++) for (let i = (yy * W + x0) * 4, e = (yy * W + x1) * 4; i < e; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+      const o = (y * w + x) * 4;
+      out[o] = r / n; out[o + 1] = g / n; out[o + 2] = b / n; out[o + 3] = 255;
+    }
+  }
+  return { width: w, height: h, data: out };
+}
+// portrait: Hochkant-Video mit Querformat-Vorschau (YouTube Shorts: links/rechts unscharfe Ränder) → Mitte ausschneiden
+async function storeImage(buf, { portrait = false } = {}) {
+  const ext = sniffImage(buf);
+  if (!ext) return null;
+  await fs.mkdir(IMG_DIR, { recursive: true });
+  const hash = crypto.createHash('sha256').update(buf).update(portrait ? 'p' : '').digest('hex').slice(0, 16);
+  const main = `${hash}.${ext}`, thumb = `${hash}-t.jpg`, now = new Date();
+  if (await exists(path.join(IMG_DIR, main))) { // schon da – nur „frisch“ halten fürs Aufräumen
+    await fs.utimes(path.join(IMG_DIR, main), now, now).catch(() => {});
+    const t = await exists(path.join(IMG_DIR, thumb));
+    if (t) await fs.utimes(path.join(IMG_DIR, thumb), now, now).catch(() => {});
+    return { image: `/img/${main}`, thumb: t ? `/img/${thumb}` : null };
+  }
+  if (ext !== 'jpg') { await fs.writeFile(path.join(IMG_DIR, main), buf); return { image: `/img/${main}`, thumb: null }; }
+  let px;
+  try { px = jpeg.decode(buf, { useTArray: true, maxResolutionInMP: 50, maxMemoryUsageInMB: 400 }); }
+  catch { await fs.writeFile(path.join(IMG_DIR, main), buf); return { image: `/img/${main}`, thumb: null }; }
+  let sx = 0, sw = px.width;
+  if (portrait && px.width > px.height * 1.2) { sw = Math.round(px.height * 9 / 16); sx = Math.round((px.width - sw) / 2); }
+  const scale = Math.min(1, IMG_MAX / Math.max(sw, px.height));
+  if (sx || scale < 1) {
+    const out = resample(px, sx, 0, sw, px.height, Math.round(sw * scale), Math.round(px.height * scale));
+    await fs.writeFile(path.join(IMG_DIR, main), jpeg.encode(out, 82).data);
+  } else await fs.writeFile(path.join(IMG_DIR, main), buf);
+  const side = Math.min(sw, px.height); // Vorschaubild: Quadrat aus der Mitte
+  const t = resample(px, sx + Math.round((sw - side) / 2), Math.round((px.height - side) / 2), side, side, Math.min(IMG_THUMB, side), Math.min(IMG_THUMB, side));
+  await fs.writeFile(path.join(IMG_DIR, thumb), jpeg.encode(t, 80).data);
+  return { image: `/img/${main}`, thumb: `/img/${thumb}` };
+}
+async function readLimited(res, max) {
+  const len = Number(res.headers.get('content-length') || 0);
+  if (len > max) throw new Error('Bild zu groß');
+  const chunks = []; let n = 0;
+  for await (const c of res.body) { n += c.length; if (n > max) throw new Error('Bild zu groß'); chunks.push(c); }
+  return Buffer.concat(chunks);
+}
+async function fetchImage(url, opt) {
+  const res = await guardedFetch(url, { accept: 'image/avif,image/webp,image/jpeg,image/png,image/*;q=0.8' });
+  if (!res.ok) throw new Error(`Bild: Fehler ${res.status}`);
+  return storeImage(await readLimited(res, IMG_BYTES), opt);
+}
+// Foto holen, Fehler nur protokollieren – ein Rezept ohne Bild ist kein Fehler
+function photo(url, opt) {
+  if (!url) return Promise.resolve({});
+  return fetchImage(url, opt).then(r => r || {}, e => { console.error('Rezeptfoto:', e.message, '–', url.slice(0, 120)); return {}; });
+}
+function ldImage(img) {
+  if (!img) return null;
+  if (typeof img === 'string') return img;
+  if (Array.isArray(img)) return ldImage(img[0]);
+  return typeof img.url === 'string' ? img.url : typeof img.contentUrl === 'string' ? img.contentUrl : null;
+}
+function metaContent(html, prop) {
+  const tag = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*>`, 'i').exec(html)?.[0];
+  const v = tag && /content=["']([^"']+)["']/i.exec(tag)?.[1];
+  return v ? v.replace(/&amp;/g, '&') : null;
+}
+function pageImage(html, ld, base) {
+  const u = ld?.image || metaContent(html, 'og:image') || metaContent(html, 'twitter:image');
+  try { return u ? new URL(u, base).href : null; } catch { return null; }
+}
+// Video-Vorschaubilder: das kleinste mit mind. 600 px Breite, sonst das, was yt-dlp für das beste hält
+function pickThumb(info) {
+  const list = (info.thumbnails || []).filter(x => /^https?:/.test(x.url || ''));
+  const area = x => x.width * (x.height || x.width);
+  const big = list.filter(x => x.width >= 600).sort((a, b) => area(a) - area(b));
+  return big[0]?.url || info.thumbnail || list.at(-1)?.url || null;
+}
+const isPortraitVideo = info => { const f = [info, ...(info.formats || [])].find(x => x.width && x.height); return !!f && f.height > f.width * 1.2; };
+
+// Für ältere gemerkte Rezepte einmalig das Foto nachladen (Video: nur die Metadaten, kein Download)
+async function photoForSource(source) {
+  if (isVideoUrl(source)) {
+    const args = ['--skip-download', '--no-playlist', '--no-warnings', '--no-cache-dir', '-J', '--js-runtimes', 'node'];
+    if (await exists(COOKIES_FILE)) args.push('--cookies', COOKIES_FILE);
+    const info = JSON.parse(await ytdlp([...args, '--', source], 90000, 40_000_000));
+    const u = pickThumb(info);
+    return u ? (await fetchImage(u, { portrait: isPortraitVideo(info) })) : null;
+  }
+  const html = await fetchPage(source);
+  const u = pageImage(html, findRecipeJsonLd(html), source);
+  return u ? fetchImage(u) : null;
+}
+async function backfillPhotos() {
+  let n = 0, done = 0;
+  for (const r of recipes) {
+    if (r.image !== undefined || !/^https?:\/\//i.test(r.source || '')) continue;
+    if (n++) await new Promise(ok => setTimeout(ok, 15000)); // Instagram sperrt bei schnellen anonymen Abrufen
+    try { Object.assign(r, (await photoForSource(r.source)) || { image: null }); done++; }
+    catch (e) { console.error('Foto nachladen:', r.title, '–', (e.stderr || e.message || '').trim().split('\n').pop()); }
+  }
+  if (done) { await saveRecipes(); console.log(`Rezeptfotos nachgeladen: ${done} von ${n}`); }
+}
+// Bilder, die kein gemerktes Rezept mehr braucht (Import ohne Speichern, gelöscht), nach 2 Tagen entfernen
+async function cleanImages() {
+  const used = new Set(recipes.flatMap(r => [r.image, r.thumb]).filter(Boolean).map(p => path.basename(p)));
+  const cutoff = Date.now() - 2 * 864e5;
+  for (const f of await fs.readdir(IMG_DIR).catch(() => [])) {
+    if (used.has(f)) continue;
+    const st = await fs.stat(path.join(IMG_DIR, f)).catch(() => null);
+    if (st && st.mtimeMs < cutoff) await fs.rm(path.join(IMG_DIR, f)).catch(() => {});
+  }
+}
+// Bild aus dem Rezept-Blatt übernehmen: eigenes (/img/…) prüfen, Mealie-Bild kopieren
+async function recipePhoto(img) {
+  if (typeof img !== 'string') return null;
+  let m = /^\/img\/([a-f0-9]{16}\.(?:jpg|png|webp|gif|avif))$/.exec(img);
+  if (m) {
+    if (!(await exists(path.join(IMG_DIR, m[1])))) return null;
+    const t = m[1].replace(/\.\w+$/, '-t.jpg');
+    return { image: img, thumb: (await exists(path.join(IMG_DIR, t))) ? `/img/${t}` : null };
+  }
+  m = /^\/img\/mealie\/([0-9a-f-]{36})\//.exec(img);
+  if (m && mealieUrl()) {
+    const buf = await mealieImage(m[1], 'original').catch(() => null);
+    return buf ? storeImage(buf) : null;
+  }
+  return null;
 }
 
 async function importFromImage(dataUrl) {
@@ -422,8 +581,8 @@ function isVideoUrl(s) {
   try { const u = new URL(s); return /^https?:$/.test(u.protocol) && VIDEO_HOSTS.test(u.hostname); } catch { return false; }
 }
 
-function ytdlp(args, timeout) {
-  return new Promise((resolve, reject) => execFile(YTDLP, args, { timeout, maxBuffer: 4_000_000 }, (err, stdout, stderr) => {
+function ytdlp(args, timeout, maxBuffer = 4_000_000) {
+  return new Promise((resolve, reject) => execFile(YTDLP, args, { timeout, maxBuffer }, (err, stdout, stderr) => {
     if (err) return reject(Object.assign(err, { stderr: String(stderr || '') }));
     resolve(String(stdout || ''));
   }));
@@ -500,6 +659,7 @@ async function loadVideo(url, progress = () => {}) {
     if (!file || !(await fs.access(file).then(() => true, () => false))) {
       throw Object.assign(new Error(`Das Video ist zu lang (max. ${Math.round(VIDEO_MAX_S / 60)} min) oder konnte nicht geladen werden.`), { status: 422 });
     }
+    const img = photo(pickThumb(info), { portrait: isPortraitVideo(info) }); // läuft parallel
     const audio = await fs.readFile(file);
     const ext = path.extname(file).slice(1).toLowerCase();
     const loadMs = Date.now() - t0;
@@ -526,7 +686,7 @@ async function loadVideo(url, progress = () => {}) {
       r = { ...tidy({ title, items }, false), steps: [] };
     }
     if (!r.title) r.title = title;
-    return { ...r, source: url, video: { ...video, ms: Date.now() - t0 } };
+    return { ...r, ...await img, source: url, video: { ...video, ms: Date.now() - t0 } };
   } finally {
     fs.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
@@ -690,16 +850,17 @@ function saveRecipes() {
   }).catch(e => console.error('Rezepte speichern fehlgeschlagen:', e));
   return savingRecipes;
 }
-function storeRecipe(body) {
+async function storeRecipe(body) {
   const r = tidy(body, true);
   if (!r.title || !r.items.length) throw Object.assign(new Error('Rezept braucht Titel und Zutaten.'), { status: 400 });
   const source = /^https?:\/\//i.test(body.source || '') ? clean(body.source, 500) : '';
   const servings = Number(body.servings) > 0 ? Math.round(Number(body.servings)) : null;
   const steps = Array.isArray(body.steps) ? body.steps.map(x => clean(x, 500)).filter(Boolean).slice(0, 40) : null;
+  const pic = await recipePhoto(body.image);
   const existing = recipes.find(x => x.title.toLowerCase() === r.title.toLowerCase());
   let id = existing?.id;
-  if (existing) Object.assign(existing, { items: r.items, source, servings: servings || existing.servings || null, ...(steps?.length ? { steps } : {}) });
-  else recipes.push({ id: id = newId(), title: r.title, source, servings, items: r.items, ...(steps?.length ? { steps } : {}), added: Date.now() });
+  if (existing) Object.assign(existing, { items: r.items, source, servings: servings || existing.servings || null, ...(steps?.length ? { steps } : {}), ...(pic || {}) });
+  else recipes.push({ id: id = newId(), title: r.title, source, servings, items: r.items, ...(steps?.length ? { steps } : {}), ...(pic || {}), added: Date.now() });
   recipes.sort((a, b) => a.title.localeCompare(b.title, 'de'));
   return saveRecipes().then(() => id);
 }
@@ -721,7 +882,7 @@ async function mealieList() {
   const out = [];
   for (let page = 1; page <= 20; page++) {
     const r = await mealie(`/api/recipes?page=${page}&perPage=200&orderBy=name&orderDirection=asc`);
-    for (const it of r.items || []) if (it.slug && it.name) out.push({ id: it.slug, title: clean(it.name, 200) });
+    for (const it of r.items || []) if (it.slug && it.name) out.push({ id: it.slug, title: clean(it.name, 200), thumb: mealiePhoto(it, 'tiny') });
     if (!r.total_pages || page >= r.total_pages) break;
   }
   return out;
@@ -745,7 +906,17 @@ async function mealieRecipe(slug) {
   }).filter(Boolean);
   const servings = Number(r.recipeServings) || Number(r.recipeYieldQuantity) || parseServings(r.recipeYield);
   const steps = (r.recipeInstructions || []).map(x => clean(x.text || x.summary, 500)).filter(Boolean).slice(0, 40);
-  return { ...tidy({ title: r.name, servings, items }, false), steps, source: `mealie:${slug}` };
+  return { ...tidy({ title: r.name, servings, items }, false), steps, source: `mealie:${slug}`, image: mealiePhoto(r, 'min') };
+}
+// Mealie-Bilder laufen über ReelMeal (Mealie ist oft nur per http im Heimnetz erreichbar)
+const mealiePhoto = (r, size) => r.image && /^[0-9a-f-]{36}$/.test(r.id || '') ? `/img/mealie/${r.id}/${size}?v=${encodeURIComponent(r.image)}` : null;
+async function mealieImage(id, size) {
+  const file = size === 'original' ? 'original.webp' : `${size}-original.webp`;
+  const res = await fetch(`${mealieUrl()}/api/media/recipes/${id}/images/${file}`, {
+    headers: mealieToken() ? { authorization: `Bearer ${mealieToken()}` } : {}, signal: AbortSignal.timeout(10000)
+  });
+  if (!res.ok) throw new Error(`Mealie-Bild: Fehler ${res.status}`);
+  return readLimited(res, IMG_BYTES);
 }
 
 // ---------- Push-Benachrichtigungen ----------
@@ -1065,6 +1236,21 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': type, 'cache-control': cache });
       return res.end(await fs.readFile(path.join(__dirname, 'public', url.pathname.slice(1))));
     }
+    const im = req.method === 'GET' && /^\/img\/([a-f0-9]{16}(?:-t)?\.(jpg|png|webp|gif|avif))$/.exec(url.pathname);
+    if (im) {
+      const buf = await fs.readFile(path.join(IMG_DIR, im[1])).catch(() => null);
+      if (!buf) { res.writeHead(404, { 'cache-control': 'no-store' }); return res.end(); }
+      res.writeHead(200, { 'content-type': IMG_TYPES[im[2]], 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
+      return res.end(buf);
+    }
+    const mi = req.method === 'GET' && /^\/img\/mealie\/([0-9a-f-]{36})\/(tiny|min|original)$/.exec(url.pathname);
+    if (mi) {
+      const buf = mealieUrl() ? await mealieImage(mi[1], mi[2]).catch(() => null) : null;
+      const ext = buf && sniffImage(buf);
+      if (!ext) { res.writeHead(404, { 'cache-control': 'no-store' }); return res.end(); }
+      res.writeHead(200, { 'content-type': IMG_TYPES[ext], 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' });
+      return res.end(buf);
+    }
     if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!aiConfig(), mealie: !!mealieUrl(), stt: !!(WHISPER_URL || WHISPER_GPU_URL) });
     if (req.method === 'POST' && url.pathname === '/api/plan/ingredients') {
       const { dates } = await readBody(req, 10_000);
@@ -1108,7 +1294,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/recipes') {
       const out = {
-        saved: recipes.map(r => ({ id: r.id, title: r.title, servings: r.servings || null, source: r.source || '', count: r.items.length, steps: r.steps?.length || 0 })),
+        saved: recipes.map(r => ({ id: r.id, title: r.title, servings: r.servings || null, source: r.source || '', count: r.items.length, steps: r.steps?.length || 0, image: r.image || null, thumb: r.thumb || null })),
         mealie: null
       };
       if (mealieUrl()) {
@@ -1213,4 +1399,6 @@ await loadPush();
 updateYtdlp(); setInterval(updateYtdlp, 24 * 3600 * 1000).unref();
 backup('start').catch(e => console.error('Sicherung fehlgeschlagen:', e.message));
 setInterval(() => backup().catch(e => console.error('Sicherung fehlgeschlagen:', e.message)), 3600 * 1000).unref();
+setTimeout(() => backfillPhotos().catch(e => console.error('Fotos nachladen:', e.message)).then(cleanImages), 20000).unref();
+setInterval(() => cleanImages().catch(() => {}), 24 * 3600 * 1000).unref();
 server.listen(PORT, () => console.log(`ReelMeal läuft auf Port ${PORT} (KI: ${aiLabel() || 'aus'}, Mealie: ${mealieUrl() || 'aus'}, Whisper: ${[WHISPER_GPU_URL && 'GPU ' + WHISPER_GPU_URL, WHISPER_URL && 'CPU ' + WHISPER_URL].filter(Boolean).join(' / ') || 'aus'})`));

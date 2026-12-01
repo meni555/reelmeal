@@ -35,6 +35,9 @@ function sourceInfo(src) {
 }
 
 // ---------- Bibliothek ----------
+// Foto des Gerichts, darunter das Symbol – lädt das Bild nicht, bleibt das Symbol stehen
+const pic = (src, ic) => `<span class="rec-ic">${icon(ic)}${src ? `<img src="${esc(src)}" alt="" loading="lazy" decoding="async">` : ''}</span>`;
+$('#recList').addEventListener('error', e => { if (e.target.tagName === 'IMG') e.target.remove(); }, true);
 async function renderLibrary(force) {
   const box = $('#recList');
   if (!known) box.innerHTML = `<p class="msg"><span class="spinner"></span>${t('Rezepte werden geladen …')}</p>`;
@@ -48,13 +51,13 @@ async function renderLibrary(force) {
     html += `<h3 class="sec">${t('Meine Rezepte')} <small>${saved.length}</small></h3><div class="group">` + saved.map(r => {
       const s = sourceInfo(r.source);
       const meta = [r.servings ? t('{n} Port.', { n: r.servings }) : '', t('{n} Zutaten', { n: r.count }), r.steps ? t('{n} Schritte', { n: r.steps }) : ''].filter(Boolean).join(' · ');
-      return `<button class="rec" data-rec="saved/${esc(r.id)}"><span class="rec-ic">${icon(s?.icon || 'book')}</span>` +
+      return `<button class="rec" data-rec="saved/${esc(r.id)}">${pic(r.thumb || r.image, s?.icon || 'book')}` +
         `<span class="txt">${esc(r.title)}<small>${esc(meta)}${s ? ` · ${esc(s.label)}` : ''}</small></span>${icon('right')}</button>`;
     }).join('') + '</div>';
   }
   if (mealie.length) {
     html += `<h3 class="sec">Mealie <small>${mealie.length}</small></h3><div class="group">` + mealie.map(r =>
-      `<button class="rec" data-rec="mealie/${esc(r.id)}"><span class="rec-ic">${icon('book')}</span><span class="txt">${esc(r.title)}</span>${icon('right')}</button>`
+      `<button class="rec" data-rec="mealie/${esc(r.id)}">${pic(r.thumb, 'book')}<span class="txt">${esc(r.title)}</span>${icon('right')}</button>`
     ).join('') + '</div>';
   }
   if (d.mealieError) html += `<p class="hint center">${esc(d.mealieError)}</p>`;
@@ -148,6 +151,9 @@ export function showRecipe(r, from) {
     sel: r.items.map(it => !it.pantry && !(it.onList ?? onListNow(it.name)))
   };
   $('#rTitle').textContent = r.title || t('Rezept');
+  const img = $('#rImg');
+  img.hidden = !r.image;
+  if (r.image) img.src = r.image; else img.removeAttribute('src');
   // Herkunft
   const meta = [];
   const s = sourceInfo(r.source || from.source);
@@ -184,6 +190,8 @@ export function showRecipe(r, from) {
   if (!dlg.open) dlg.showModal();
   $('#rTitle').focus();
 }
+
+$('#rImg').addEventListener('error', e => { e.target.hidden = true; });
 
 function factor() { return cur.base && cur.servings ? cur.servings / cur.base : 1; }
 function renderIngredients() {
@@ -227,7 +235,7 @@ async function saveRecipe() {
   const { r, from } = cur;
   const pantry = (it, n) => cur.sel[n] ? false : (it.onList ?? onListNow(it.name)) ? !!it.pantry : true;
   const res = await api('/api/recipes', {
-    title: r.title, servings: cur.base, steps: r.steps,
+    title: r.title, servings: cur.base, steps: r.steps, image: r.image || undefined,
     source: from.source || (r.source && !/^mealie:/.test(r.source) ? r.source : ''),
     items: r.items.map((it, n) => ({ name: it.name, note: it.note, group: it.group, pantry: pantry(it, n) }))
   });
