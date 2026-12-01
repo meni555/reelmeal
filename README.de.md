@@ -15,7 +15,7 @@ Gemeinsame Einkaufsliste zum Abhaken – mit Essensplan und Rezepten. Navigation
   drei Artikel mit Menge, Liste und Abteilung), 🎤 Spracheingabe. Antippen = abhaken, ✎ = bearbeiten/löschen.
   Abgehaktes wandert nach einer Sekunde in „Erledigt“ (dort Zurücksetzen/Löschen).
 - **Plan:** Woche mit einem Essen pro Tag, Zutaten auf die Portionen umgerechnet auf die Liste, Wochenvorschlag.
-- **Rezepte:** Import per Link, Reel/Short oder Foto; Bibliothek (gemerkt + Mealie) mit Suche. Ein Rezept-Blatt für
+- **Rezepte:** Import per Link, Reel/Short oder Foto; Bibliothek (gemerkt + Mealie) mit Suche und Foto des Gerichts. Ein Rezept-Blatt für
   alles: Portionen umrechnen, Zutaten abwählen (Vorräte und was schon drauf steht sind abgewählt), Zubereitung,
   „Auf die Liste“, „Planen“ (Tag wählen), Löschen.
 - **Mehr:** Sprache (Deutsch/Englisch, sonst nach Browsersprache), Gerätename, Benachrichtigungen, Standard-Portionen, KI-Anbindung, Märkte & Laufweg, Verbindung.

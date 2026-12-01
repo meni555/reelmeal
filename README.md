@@ -21,7 +21,7 @@ Navigation at the bottom: **List · Plan · Recipes · More**.
 - **Plan:** one meal per day. Ingredients go onto the list scaled to the planned servings, and a weekly plan can be suggested.
 - **Recipes:**
   - Import from a link, an Instagram Reel or YouTube Short, or a photo.
-  - A searchable library of saved and Mealie recipes.
+  - A searchable library of saved and Mealie recipes, each with a photo of the dish.
   - One recipe sheet for everything: rescale servings and deselect ingredients. Pantry staples and items already on the list start deselected.
   - The sheet also shows the steps and has "add to list", "plan" (pick a day) and delete.
 - **More:** language, device name, push notifications, default servings, AI provider, supermarkets and aisle order, connection status.
