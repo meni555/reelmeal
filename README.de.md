@@ -11,7 +11,8 @@
 
 Gemeinsame Einkaufsliste zum Abhaken – mit Essensplan und Rezepten. Navigation unten: **Liste · Plan · Rezepte · Mehr**.
 
-- **Liste:** drei Listen – Lebensmittel, Haushalt und **Sonstiges** für freie Notizen („Paket abholen“), die nie umsortiert werden –, Markt-Sortierung, Eingabezeile unten („2 l Milch, Butter, 500 g Hack“ →
+- **Liste:** drei Listen – Lebensmittel, Haushalt und **Sonstiges** für freie Notizen („Paket abholen“), die nie umsortiert werden;
+  in „Sonstiges“ eigene Unterlisten (z. B. Geschenkideen), jeweils mit allen Geräten geteilt oder privat für das Gerät, das sie anlegt –, Markt-Sortierung, Eingabezeile unten („2 l Milch, Butter, 500 g Hack“ →
   drei Artikel mit Menge, Liste und Abteilung), 🎤 Spracheingabe. Antippen = abhaken, ✎ = bearbeiten/löschen.
   Abgehaktes wandert nach einer Sekunde in „Erledigt“ (dort Zurücksetzen/Löschen).
 - **Plan:** Woche mit einem Essen pro Tag, Zutaten auf die Portionen umgerechnet auf die Liste, Wochenvorschlag.
@@ -64,6 +65,8 @@ docker compose up -d
 Gut zu wissen:
 - **Keine Anmeldung.** Wer ReelMeal erreicht, kann die Liste lesen und ändern – so teilt ein Haushalt sie.
   Im Heimnetz oder VPN betreiben oder hinter einen Reverse Proxy mit Anmeldung stellen (z. B. Zugriffsliste oder Authelia).
+  Private Unterlisten bekommt nur das Gerät, das sie angelegt hat (gebunden an einen geheimen Schlüssel auf dem Gerät);
+  sie sind nicht verschlüsselt und liegen wie alles andere in den Server-Daten und Sicherungen.
 - **HTTPS** braucht es für die Installation als App, das Mikrofon und Push-Nachrichten (Browser erlauben das nur
   über HTTPS oder `localhost`). Das erledigt ein Reverse Proxy wie Caddy, Traefik oder Nginx Proxy Manager.
 - **Spracheingabe und Video-Mitschriften** nutzen den mitgelieferten Whisper-Container (CPU, Modell `small`, ca. 2 GB RAM).

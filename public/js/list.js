@@ -1,13 +1,17 @@
 // Einkaufsliste: Anzeige, Hinzufügen (getippt wie gesprochen), Bearbeiten, Erledigt-Bereich, Einkaufsmodus, Teilen.
 import { GROUPS, classify, nameKey, orderedGroups } from '../shared/groups.js';
 import { parseTyped, guessTab } from '../shared/speech.js';
-import { $, $$, esc, rid, store, vibrate, icon, app, state, commit, onRender, onVisible, toast, snapshotItems, go, ask } from './core.js';
+import { $, $$, esc, rid, store, vibrate, icon, app, state, commit, onRender, onVisible, toast, snapshotItems, go, ask, device } from './core.js';
 import { t, tg } from './i18n.js';
 
 const LISTS = ['lebensmittel', 'haushalt', 'sonstiges'];
 const LIST_LABEL = { lebensmittel: t('Lebensmittel'), haushalt: t('Haushalt'), sonstiges: t('Sonstiges') };
 const isNotes = tb => tb === 'sonstiges'; // freie Notizen: nichts wird automatisch umsortiert
 const currentMarket = () => state.markets.find(m => m.id === app.market) || null;
+// Unterlisten in „Sonstiges“ ('' = Allgemein); verschwindet eine (gelöscht, privat gemacht), geht es zurück auf Allgemein
+const curSub = () => (app.sub && state.sublists.some(l => l.id === app.sub) ? app.sub : '');
+const subById = id => state.sublists.find(l => l.id === id) || null;
+const inView = i => i.tab === app.list && (!isNotes(app.list) || (i.sub || '') === curSub());
 const recent = new Map();                 // frisch abgehakt: bleibt kurz an Ort und Stelle, dann → „Erledigt“
 let doneOpen = store.get('doneOpen', false);
 
@@ -30,15 +34,22 @@ function renderList() {
   sel.innerHTML = `<option value="">${t('Standard')}</option>` + state.markets.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join('');
   sel.value = app.market;
 
-  const tab = app.list, items = state.items.filter(i => i.tab === tab);
+  const tab = app.list, items = state.items.filter(inView), sl = isNotes(tab) ? subById(curSub()) : null;
   const visible = items.filter(i => !i.checked || recent.has(i.id));
   const done = items.filter(i => i.checked && !recent.has(i.id));
   const nOpen = items.filter(i => !i.checked).length, nDone = items.length - nOpen;
-  $('#listInfo').textContent = items.length ? [t('{n} offen', { n: nOpen }), nDone ? t('{n} erledigt', { n: nDone }) : ''].filter(Boolean).join(' · ') : '';
+  renderSubBar();
+  $('#listInfo').innerHTML = [
+    sl ? `${icon(sl.shared ? 'users' : 'lock')}${esc(t(sl.shared ? 'Geteilt' : 'Privat'))}` : '',
+    items.length ? esc(t('{n} offen', { n: nOpen })) : '', nDone ? esc(t('{n} erledigt', { n: nDone })) : ''
+  ].filter(Boolean).join(' · ');
+  $('#subEditBtn').hidden = !sl;
   let html = '';
   $('#view-list .market').hidden = isNotes(tab);
   $('#addInput').placeholder = t(isNotes(tab) ? 'Notiz hinzufügen …' : 'Artikel hinzufügen …');
-  if (!items.length && isNotes(tab)) {
+  if (!items.length && sl) {
+    html = `<div class="empty">${icon(sl.shared ? 'users' : 'lock')}<b>${esc(t('„{name}“ ist noch leer', { name: sl.name }))}</b><span>${t(sl.shared ? 'Unten eintippen – alle Geräte sehen die Einträge.' : 'Unten eintippen – nur dieses Gerät sieht die Einträge.')}</span></div>`;
+  } else if (!items.length && isNotes(tab)) {
     html = `<div class="empty">${icon('pencil')}<b>${t('Noch keine Notizen')}</b><span>${t('Unten eintippen – z. B. „Paket abholen“ oder „Geschenk für Oma“.')}</span></div>`;
   } else if (!items.length) {
     html = `<div class="empty">${icon('cart')}<b>${t('Noch nichts auf der {list}-Liste', { list: LIST_LABEL[tab] })}</b><span>${t('Unten eintippen – z. B. „2 l Milch, Butter“ – oder {mic} sprechen.', { mic: icon('mic') })}</span></div>`;
@@ -60,6 +71,88 @@ function renderList() {
   renderShopBar();
 }
 onRender(renderList);
+
+// Leiste der Unterlisten (nur „Sonstiges“): Allgemein · eigene Listen · + Liste
+let shownSub = null;
+function revealSub() { // gewählten Chip seitlich ins Bild holen (ohne die Seite zu scrollen)
+  const bar = $('#subBar'), on = bar.querySelector('.on'); if (!on) return;
+  const r = on.getBoundingClientRect(), rb = bar.getBoundingClientRect();
+  if (r.left < rb.left) bar.scrollLeft += r.left - rb.left - 8;
+  else if (r.right > rb.right) bar.scrollLeft += r.right - rb.right + 8;
+}
+function renderSubBar() {
+  const bar = $('#subBar');
+  bar.hidden = !isNotes(app.list);
+  if (bar.hidden) return;
+  const cur = curSub();
+  const open = id => state.items.filter(i => i.tab === 'sonstiges' && !i.checked && (i.sub || '') === id).length;
+  const chip = (id, label, priv) => `<button class="subchip${id === cur ? ' on' : ''}" data-sub="${esc(id)}" aria-pressed="${id === cur}">` +
+    `${priv ? icon('lock') : ''}<span>${esc(label)}</span><b>${open(id) || ''}</b></button>`;
+  bar.innerHTML = chip('', t('Allgemein')) + state.sublists.map(l => chip(l.id, l.name, !l.shared)).join('') +
+    `<button class="subchip add" data-subnew>${icon('plus')}<span>${esc(t('Liste'))}</span></button>`;
+  if (cur !== shownSub) { shownSub = cur; requestAnimationFrame(revealSub); }
+}
+$('#subBar').addEventListener('click', e => {
+  if (e.target.closest('[data-subnew]')) return openSub(null);
+  const b = e.target.closest('[data-sub]'); if (!b) return;
+  app.sub = b.dataset.sub; store.set('sub', app.sub);
+  renderList(); renderSugg();
+});
+$('#subEditBtn').addEventListener('click', () => openSub(curSub()));
+
+// Unterliste anlegen / bearbeiten / löschen
+const subDlg = $('#subDlg'), subForm = $('#subForm');
+let subId = null;
+function openSub(id) {
+  const l = id ? subById(id) : null;
+  subId = l?.id || null;
+  $('#subTitle').textContent = t(l ? 'Liste bearbeiten' : 'Neue Liste');
+  subForm.name.value = l?.name || '';
+  subForm.shared.value = !l || l.shared ? '1' : '0';
+  subForm.querySelector('input[name=shared][value="0"]').disabled = !!l && l.owner !== device; // privat machen: nur wer sie angelegt hat
+  $('#subDelete').hidden = !l;
+  $('#subSave').textContent = t(l ? 'Speichern' : 'Anlegen');
+  subHint();
+  subDlg.showModal();
+  if (!l) subForm.name.focus();
+}
+function subHint() {
+  const l = subId && subById(subId), priv = subForm.shared.value === '0';
+  const text = l && l.shared && l.owner !== device ? t('Privat machen kann nur das Gerät, das die Liste angelegt hat.')
+    : l && l.shared && priv ? t('Die Liste verschwindet dann von den anderen Geräten.')
+    : l && !l.shared && !priv ? t('Alle Geräte sehen die Liste dann mit allen Einträgen.')
+    : priv ? t('Privat heißt: nur dieses Gerät. Auf einem anderen Handy oder nach dem Löschen der App-Daten ist die Liste nicht zu sehen.') : '';
+  $('#subHint').textContent = text; $('#subHint').hidden = !text;
+}
+subForm.addEventListener('change', subHint);
+$('#subSave').addEventListener('click', () => {
+  const name = subForm.name.value.trim();
+  if (!name) return subForm.name.focus();
+  const shared = subForm.shared.value !== '0';
+  if (subId) commit({ type: 'subEdit', id: subId, name, shared });
+  else {
+    const id = rid();
+    commit({ type: 'subAdd', id, name, shared });
+    app.sub = id; store.set('sub', id);
+    toast(t(shared ? 'Liste „{name}“ angelegt – alle Geräte sehen sie' : 'Private Liste „{name}“ angelegt', { name }));
+  }
+  subDlg.close();
+  renderSugg();
+});
+subForm.addEventListener('submit', e => { e.preventDefault(); $('#subSave').click(); });
+$('#subDelete').addEventListener('click', async () => {
+  const l = subById(subId); if (!l) return;
+  const gone = snapshotItems(i => i.sub === l.id);
+  if (!await ask({ title: t('Liste „{name}“ löschen?', { name: l.name }), text: gone.length ? t('Ein Eintrag wird mit gelöscht.||{n} Einträge werden mit gelöscht.', { n: gone.length }) : '', ok: t('Löschen'), danger: true })) return;
+  subDlg.close();
+  commit({ type: 'subDel', id: l.id });
+  app.sub = ''; store.set('sub', '');
+  toast(t('Liste „{name}“ gelöscht', { name: l.name }), () => {
+    commit({ type: 'subAdd', id: l.id, name: l.name, shared: l.shared });
+    if (gone.length) commit({ type: 'restore', items: gone });
+    app.sub = l.id; store.set('sub', l.id); renderList();
+  });
+});
 
 $('#listSeg').addEventListener('click', e => {
   const b = e.target.closest('[data-list]'); if (!b) return;
@@ -83,21 +176,23 @@ $('#list').addEventListener('click', async e => {
   if (ed) return openItem(ed.dataset.edit);
   const act = e.target.closest('[data-act]')?.dataset.act;
   if (act === 'clear') {
-    const n = state.items.filter(i => i.checked && i.tab === app.list).length;
-    if (n && await ask({ title: t('Erledigte löschen?'), text: t('{n} abgehakte Einträge in „{list}“ werden entfernt.', { n, list: LIST_LABEL[app.list] }), ok: t('Löschen'), danger: true }))
-      removeChecked(t('erledigte Artikel gelöscht'), app.list);
+    const n = state.items.filter(i => i.checked && inView(i)).length, sub = isNotes(app.list) ? curSub() : undefined;
+    const list = sub ? subById(sub).name : LIST_LABEL[app.list];
+    if (n && await ask({ title: t('Erledigte löschen?'), text: t('Ein abgehakter Eintrag in „{list}“ wird entfernt.||{n} abgehakte Einträge in „{list}“ werden entfernt.', { n, list }), ok: t('Löschen'), danger: true }))
+      removeChecked(t('erledigte Artikel gelöscht'), app.list, sub);
   }
   if (act === 'reset') {
-    const ids = state.items.filter(i => i.checked && i.tab === app.list).map(i => i.id);
+    const ids = state.items.filter(i => i.checked && inView(i)).map(i => i.id);
     if (!ids.length) return;
     commit({ type: 'setChecked', ids, checked: false });
     toast(t('{n} Häkchen entfernt', { n: ids.length }), () => commit({ type: 'setChecked', ids, checked: true }));
   }
 });
-function removeChecked(label, tab) {
-  const gone = snapshotItems(i => i.checked && (!tab || i.tab === tab));
+// sub: nur eine Unterliste von „Sonstiges“ ('' = Allgemein)
+function removeChecked(label, tab, sub) {
+  const gone = snapshotItems(i => i.checked && (!tab || i.tab === tab) && (sub === undefined || (i.sub || '') === sub));
   if (!gone.length) return false;
-  commit({ type: 'removeChecked', tab });
+  commit({ type: 'removeChecked', tab, ...(sub !== undefined ? { sub } : {}) });
   toast(`${gone.length} ${label}`, () => commit({ type: 'restore', items: gone }));
   return true;
 }
@@ -108,10 +203,11 @@ export function addItems(list, { quiet } = {}) {
   const items = list.map(p => {
     const name = state.history[nameKey(p.name)]?.name || p.name;
     const tab = p.tab || (isNotes(app.list) ? 'sonstiges' : guessTab(name, state.history, app.list));
-    return { id: rid(), name, note: p.note || '', tab, group: p.group || classify(name, state.history, tab) || 'Sonstiges' };
+    const sub = tab === 'sonstiges' && isNotes(app.list) ? curSub() : ''; // Notizen landen in der gerade offenen Unterliste
+    return { id: rid(), name, note: p.note || '', tab, group: p.group || classify(name, state.history, tab) || 'Sonstiges', ...(sub ? { sub } : {}) };
   });
   if (!items.length) return [];
-  const merged = items.filter(it => state.items.some(i => !i.checked && i.tab === it.tab && nameKey(i.name) === nameKey(it.name)));
+  const merged = items.filter(it => state.items.some(i => !i.checked && i.tab === it.tab && (i.sub || '') === (it.sub || '') && nameKey(i.name) === nameKey(it.name)));
   commit({ type: 'add', items });
   if (quiet) return items;
   const undo = merged.length ? null : () => items.forEach(i => commit({ type: 'delete', id: i.id }));
@@ -168,11 +264,21 @@ function fillGroups(tb, value) {
   sel.innerHTML = GROUPS[tb].map(g => `<option value="${esc(g)}">${esc(tg(g))}</option>`).join('');
   sel.value = GROUPS[tb].includes(value) ? value : 'Sonstiges';
 }
-function setItemTab(tb) { editTab = tb; $$('#itemTab [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tb)); $('#itemGroupRow').hidden = GROUPS[tb].length < 2; }
+function fillSubs(value) {
+  const sel = itemForm.sub;
+  sel.innerHTML = `<option value="">${esc(t('Allgemein'))}</option>` + state.sublists.map(l => `<option value="${esc(l.id)}">${esc(l.name)}${l.shared ? '' : ' 🔒'}</option>`).join('');
+  sel.value = subById(value) ? value : '';
+}
+function setItemTab(tb) {
+  editTab = tb; $$('#itemTab [data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === tb));
+  $('#itemGroupRow').hidden = GROUPS[tb].length < 2;
+  $('#itemSubRow').hidden = tb !== 'sonstiges' || !state.sublists.length;
+}
 export function openItem(id) {
   const it = state.items.find(i => i.id === id); if (!it) return;
   editId = id;
   itemForm.name.value = it.name; itemForm.note.value = it.note;
+  fillSubs(it.sub || '');
   setItemTab(it.tab); fillGroups(it.tab, it.group);
   itemDlg.showModal();
 }
@@ -184,7 +290,7 @@ $('#itemTab').addEventListener('click', e => {
 $('#itemSave').addEventListener('click', () => {
   const name = itemForm.name.value.trim();
   if (!name) return itemForm.name.focus();
-  commit({ type: 'edit', id: editId, name, note: itemForm.note.value.trim(), tab: editTab, group: itemForm.group.value });
+  commit({ type: 'edit', id: editId, name, note: itemForm.note.value.trim(), tab: editTab, group: itemForm.group.value, sub: editTab === 'sonstiges' ? itemForm.sub.value : '' });
   itemDlg.close();
 });
 itemForm.addEventListener('submit', e => { e.preventDefault(); $('#itemSave').click(); });
@@ -228,26 +334,34 @@ $('#shopBtn').addEventListener('click', () => {
 $('#shopPause').addEventListener('click', () => setShopping(false));
 $('#shopFinish').addEventListener('click', async () => {
   const n = state.items.filter(i => i.checked).length;
-  if (n && !await ask({ title: t('Einkauf abschließen?'), text: t('{n} abgehakte Einträge werden von der Liste entfernt.', { n }), ok: t('Abschließen') })) return;
+  if (n && !await ask({ title: t('Einkauf abschließen?'), text: t('Ein abgehakter Eintrag wird von der Liste entfernt.||{n} abgehakte Einträge werden von der Liste entfernt.', { n }), ok: t('Abschließen') })) return;
   removeChecked(t('erledigte Artikel entfernt'));
   setShopping(false);
 });
 
 // ---------- Teilen ----------
 // Auswahl, welche Listen als Text geteilt werden.
+// Auswahl: Lebensmittel, Haushalt, Sonstiges (Allgemein) und jede Unterliste einzeln
 const shareDlg = $('#shareDlg');
 let sharePick = new Set();
-const openOf = tb => state.items.filter(i => i.tab === tb && !i.checked);
+function scopes() {
+  const out = ['lebensmittel', 'haushalt'].map(tb => ({ key: tb, tab: tb, label: LIST_LABEL[tb] }));
+  out.push({ key: 'sonstiges', tab: 'sonstiges', sub: '', label: state.sublists.length ? `${LIST_LABEL.sonstiges} · ${t('Allgemein')}` : LIST_LABEL.sonstiges });
+  for (const l of state.sublists) out.push({ key: 'sub:' + l.id, tab: 'sonstiges', sub: l.id, label: l.name, priv: !l.shared });
+  return out;
+}
+const openOf = sc => state.items.filter(i => i.tab === sc.tab && !i.checked && (sc.sub === undefined || (i.sub || '') === sc.sub));
 function shareText() {
-  const withNotes = $('#shareNotes').checked, picked = LISTS.filter(tb => sharePick.has(tb) && openOf(tb).length);
+  const withNotes = $('#shareNotes').checked, picked = scopes().filter(sc => sharePick.has(sc.key) && openOf(sc).length);
   if (!picked.length) return '';
-  const lines = ['🛒 ' + t('Einkaufsliste') + (picked.length === 1 ? ' – ' + LIST_LABEL[picked[0]] : '')];
-  for (const tb of picked) {
-    if (picked.length > 1) lines.push(...(tb === picked[0] ? [''] : ['', '']), LIST_LABEL[tb].toUpperCase());
-    for (const g of orderedGroups(tb, currentMarket())) {
-      const its = openOf(tb).filter(i => i.group === g);
+  const notesOnly = picked.every(sc => isNotes(sc.tab));
+  const lines = [picked.length === 1 && notesOnly ? '📝 ' + picked[0].label : '🛒 ' + t('Einkaufsliste') + (picked.length === 1 ? ' – ' + picked[0].label : '')];
+  for (const sc of picked) {
+    if (picked.length > 1) lines.push(...(sc === picked[0] ? [''] : ['', '']), sc.label.toUpperCase());
+    for (const g of orderedGroups(sc.tab, currentMarket())) {
+      const its = openOf(sc).filter(i => i.group === g);
       if (!its.length) continue;
-      if (GROUPS[tb].length > 1) lines.push('', picked.length > 1 ? tg(g) + ':' : tg(g).toUpperCase());
+      if (GROUPS[sc.tab].length > 1) lines.push('', picked.length > 1 ? tg(g) + ':' : tg(g).toUpperCase());
       else if (picked.length === 1) lines.push('');
       lines.push(...its.map(i => `• ${i.name}${withNotes && i.note ? ` (${i.note})` : ''}`));
     }
@@ -255,10 +369,10 @@ function shareText() {
   return lines.join('\n');
 }
 function renderShare() {
-  $('#shareLists').innerHTML = LISTS.map(tb => {
-    const n = openOf(tb).length, on = sharePick.has(tb);
-    return `<div class="row${on ? '' : ' off'}"><label class="item"><input type="checkbox" data-share="${tb}"${on ? ' checked' : ''}${n ? '' : ' disabled'}>` +
-      `<span class="box">${icon('check')}</span><span class="txt">${esc(LIST_LABEL[tb])}<small>${n ? t('{n} offen', { n }) : t('leer')}</small></span></label></div>`;
+  $('#shareLists').innerHTML = scopes().map(sc => {
+    const n = openOf(sc).length, on = sharePick.has(sc.key);
+    return `<div class="row${on ? '' : ' off'}"><label class="item"><input type="checkbox" data-share="${esc(sc.key)}"${on ? ' checked' : ''}${n ? '' : ' disabled'}>` +
+      `<span class="box">${icon('check')}</span><span class="txt">${sc.priv ? icon('lock') : ''}${esc(sc.label)}<small>${n ? t('{n} offen', { n }) : t('leer')}</small></span></label></div>`;
   }).join('');
   const text = shareText();
   $('#sharePrev').textContent = text;
@@ -268,8 +382,10 @@ function renderShare() {
   $('#shareMsg').className = 'msg';
 }
 $('#shareBtn').addEventListener('click', () => {
-  if (!LISTS.some(tb => openOf(tb).length)) return toast(t('Die Liste ist leer.'));
-  sharePick = new Set([openOf(app.list).length ? app.list : LISTS.find(tb => openOf(tb).length)]);
+  const all = scopes().filter(sc => openOf(sc).length);
+  if (!all.length) return toast(t('Die Liste ist leer.'));
+  const here = all.find(sc => sc.tab === app.list && (!isNotes(app.list) || sc.sub === curSub()));
+  sharePick = new Set([(here || all[0]).key]);
   renderShare();
   shareDlg.showModal();
 });

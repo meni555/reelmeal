@@ -13,7 +13,7 @@ import webpush from 'web-push';
 import jpeg from 'jpeg-js';
 import { GROUPS, OLD_GROUPS, PANTRY_RE, classify, keywordGroup, nameKey } from './public/shared/groups.js';
 import { mergeNotes, scaleNote, addLabel } from './public/shared/qty.js';
-import { normalize, applyOp, clean } from './public/shared/ops.js';
+import { normalize, applyOp, clean, canSee, canSeeSub } from './public/shared/ops.js';
 import { parseSpoken, guessTab } from './public/shared/speech.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -84,7 +84,7 @@ const cloudAI = () => CLOUD.includes(aiConfig()?.provider); // starke Modelle: i
 let state = normalize({});
 
 function newId() { return crypto.randomBytes(6).toString('hex'); }
-const ctx = () => ({ now: Date.now(), newId });
+const ctx = viewer => ({ now: Date.now(), newId, viewer });
 
 // Alte Abteilungen auf die neue Feinaufteilung umstellen
 function migrateGroup(tab, group, name) {
@@ -145,13 +145,48 @@ async function backup(reason = '') {
   }
 }
 
-// ---------- Live-Updates (Server-Sent Events) ----------
-const clients = new Set();
-function broadcast() {
-  const msg = `data: ${JSON.stringify(state)}\n\n`;
-  for (const res of clients) res.write(msg);
+// ---------- Geräte ----------
+// Ohne Anmeldung: Jedes Gerät hat eine ID und einen geheimen Schlüssel. Beim ersten Kontakt wird der Schlüssel
+// (als Hash) an die ID gebunden; private Unterlisten bekommt nur, wer den passenden Schlüssel mitschickt.
+const DEVICES_FILE = path.join(DATA_DIR, 'devices.json');
+let deviceKeys = {};
+async function loadDeviceKeys() { try { deviceKeys = JSON.parse(await fs.readFile(DEVICES_FILE, 'utf8')); } catch {} }
+let savingKeys = Promise.resolve();
+function saveDeviceKeys() {
+  savingKeys = savingKeys.then(async () => {
+    await fs.mkdir(DATA_DIR, { recursive: true });
+    await fs.writeFile(DEVICES_FILE + '.tmp', JSON.stringify(deviceKeys), { mode: 0o600 });
+    await fs.rename(DEVICES_FILE + '.tmp', DEVICES_FILE);
+  }).catch(e => console.error('Geräte speichern fehlgeschlagen:', e));
 }
-setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 25000);
+function viewerOf(req) {
+  const c = /(?:^|;\s*)rmdev=([\w-]{8,64})\.([\w-]{24,128})(?:;|$)/.exec(req.headers.cookie || ''); // Live-Kanal
+  const id = String(req.headers['x-device'] || c?.[1] || '');
+  const key = String(req.headers['x-device-key'] || c?.[2] || '');
+  if (!/^[\w-]{8,64}$/.test(id) || !/^[\w-]{24,128}$/.test(key)) return null;
+  const h = crypto.createHash('sha256').update(key).digest();
+  const known = deviceKeys[id];
+  if (!known) { deviceKeys[id] = h.toString('hex'); saveDeviceKeys(); return id; }
+  return crypto.timingSafeEqual(Buffer.from(known, 'hex'), h) ? id : null;
+}
+// Was ein Gerät sehen darf: alles außer fremden privaten Unterlisten
+function viewFor(viewer) {
+  const subs = state.sublists.filter(l => canSeeSub(l, viewer));
+  if (subs.length === state.sublists.length) return state;
+  const ok = new Set(subs.map(l => l.id));
+  return { ...state, sublists: subs, items: state.items.filter(i => !i.sub || ok.has(i.sub)) };
+}
+
+// ---------- Live-Updates (Server-Sent Events) ----------
+const clients = new Map(); // Antwort → Gerät
+function broadcast() {
+  const msgs = new Map();
+  for (const [res, viewer] of clients) {
+    if (!msgs.has(viewer)) msgs.set(viewer, `data: ${JSON.stringify(viewFor(viewer))}\n\n`);
+    res.write(msgs.get(viewer));
+  }
+}
+setInterval(() => { for (const res of clients.keys()) res.write(': ping\n\n'); }, 25000);
 
 // ---------- Rezept-Import ----------
 const ITEM_SCHEMA = {
@@ -938,8 +973,9 @@ function savePush() {
 }
 function validDevice(d) { return typeof d === 'string' && /^[\w-]{8,64}$/.test(d) ? d : 'unbekannt'; }
 
+// Push-Nachrichten nur über Geteiltes – private Unterlisten bleiben außen vor
 const snapshot = () => new Map([
-  ...state.items.map(i => [i.id, { name: i.name, checked: i.checked }]),
+  ...state.items.filter(i => canSee(state, i, null)).map(i => [i.id, { name: i.name, checked: i.checked }]),
   ...Object.entries(state.plan).map(([d, p]) => ['plan:' + d, { name: p.title, plan: true }])
 ]);
 const dayLabel = d => new Date(d + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
@@ -1251,7 +1287,7 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': IMG_TYPES[ext], 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' });
       return res.end(buf);
     }
-    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...state, groups: GROUPS, ai: !!aiConfig(), mealie: !!mealieUrl(), stt: !!(WHISPER_URL || WHISPER_GPU_URL) });
+    if (req.method === 'GET' && url.pathname === '/api/state') return json(res, 200, { ...viewFor(viewerOf(req)), groups: GROUPS, ai: !!aiConfig(), mealie: !!mealieUrl(), stt: !!(WHISPER_URL || WHISPER_GPU_URL) });
     if (req.method === 'POST' && url.pathname === '/api/plan/ingredients') {
       const { dates } = await readBody(req, 10_000);
       return json(res, 200, await planIngredients(Array.isArray(dates) ? dates.slice(0, 31) : []));
@@ -1262,8 +1298,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (req.method === 'GET' && url.pathname === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive', 'x-accel-buffering': 'no' });
-      res.write(`data: ${JSON.stringify(state)}\n\n`);
-      clients.add(res);
+      const viewer = viewerOf(req);
+      res.write(`data: ${JSON.stringify(viewFor(viewer))}\n\n`);
+      clients.set(res, viewer);
       req.on('close', () => clients.delete(res));
       return;
     }
@@ -1271,7 +1308,7 @@ const server = http.createServer(async (req, res) => {
       const op = await readBody(req, 100_000);
       if (op?.type === 'removeChecked' && state.items.some(i => i.checked)) await backup('vor-loeschen').catch(e => console.error('Sicherung fehlgeschlagen:', e.message));
       const before = snapshot();
-      const changed = applyOp(state, op, ctx());
+      const changed = applyOp(state, op, ctx(viewerOf(req)));
       if (changed || op.opId) { state.version++; await saveState(); broadcast(); }
       if (changed) recordChange(before, validDevice(op.device));
       return json(res, 200, { version: state.version });
@@ -1392,6 +1429,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 await loadState();
+await loadDeviceKeys();
 await loadAI();
 await loadMealie();
 await loadRecipes();

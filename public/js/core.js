@@ -19,6 +19,7 @@ export const fmtDay = (d, o) => (typeof d === 'string' ? new Date(d + 'T12:00') 
 const ICONS = {
   cart: '<circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/>',
   calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
+  lock: '<rect x="4" y="11" width="16" height="11" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   bookmark: '<path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>',
   book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
   sliders: '<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>',
@@ -59,7 +60,8 @@ export const app = {
   ai: false, stt: store.get('stt', false), mealie: false, connected: false, shopping: false,
   view: store.get('view', oldTab === 'plan' ? 'plan' : 'list'),
   list: store.get('list', oldTab === 'haushalt' ? 'haushalt' : 'lebensmittel'),  // lebensmittel | haushalt | sonstiges
-  market: store.get('market', '')
+  market: store.get('market', ''),
+  sub: store.get('sub', '')   // gewählte Unterliste in „Sonstiges“ ('' = Allgemein)
 };
 if (!['list', 'plan', 'recipes', 'more'].includes(app.view)) app.view = 'list';
 export const device = (() => {
@@ -67,6 +69,18 @@ export const device = (() => {
   if (!/^[\w-]{8,64}$/.test(d)) { d = rid() + rid().slice(0, 8); store.set('device', d); }
   return d;
 })();
+// Geheimer Geräteschlüssel: nur damit bekommt dieses Gerät seine privaten Listen
+const deviceKey = (() => {
+  let k = store.get('deviceKey', '');
+  if (!/^[\w-]{24,128}$/.test(k)) {
+    k = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24)))).replace(/\+/g, '-').replace(/\//g, '_');
+    store.set('deviceKey', k);
+  }
+  return k;
+})();
+const auth = { 'x-device': device, 'x-device-key': deviceKey };
+// Der Live-Kanal (EventSource) kann keine Header schicken → Cookie statt Adresse (Adressen landen in Proxy-Logs)
+document.cookie = `rmdev=${device}.${deviceKey}; path=/api/events; max-age=31536000; SameSite=Strict${location.protocol === 'https:' ? '; Secure' : ''}`;
 
 // Module melden sich zum Neuzeichnen an, statt dass eine zentrale Funktion alles kennt
 const renderers = [];
@@ -75,7 +89,7 @@ export function render() { for (const fn of renderers) fn(); updateDot(); }
 
 function recompute() {
   const s = structuredClone(server);
-  for (const op of queue) applyOp(s, op, { now: Date.now(), newId: rid });
+  for (const op of queue) applyOp(s, op, { now: Date.now(), newId: rid, viewer: device });
   state = s;
   render();
 }
@@ -97,7 +111,7 @@ async function flush() {
     while (queue.length) {
       let res;
       try {
-        res = await fetch('/api/op', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(queue[0]) });
+        res = await fetch('/api/op', { method: 'POST', headers: { 'content-type': 'application/json', ...auth }, body: JSON.stringify(queue[0]) });
       } catch {
         retryTimer = setTimeout(flush, 5000); // offline – später nochmal
         break;
@@ -150,7 +164,7 @@ addEventListener('online', flush);
 // Startet Sync; das Promise erfüllt sich, wenn der erste Serverstand da ist (oder offline)
 export function startSync() {
   recompute();
-  const first = fetch('/api/state').then(r => r.json()).then(s => {
+  const first = fetch('/api/state', { headers: auth }).then(r => r.json()).then(s => {
     app.ai = !!s.ai; app.stt = !!s.stt; app.mealie = !!s.mealie; store.set('stt', app.stt);
     setServer(s);
   }).catch(() => {});

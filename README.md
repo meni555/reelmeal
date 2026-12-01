@@ -13,7 +13,8 @@ A shared shopping list to tick off, with a meal plan and recipes. It is a self-h
 Navigation at the bottom: **List · Plan · Recipes · More**.
 
 - **List:** three lists – groceries, household and **Other** for free notes (“pick up parcel”) that are never re-sorted –
-  and sorting by supermarket layout.
+  and sorting by supermarket layout. “Other” can hold your own sub-lists (e.g. gift ideas), each either shared with all
+  devices or private to the device that created it.
   - The input line at the bottom turns `2 l Milch, Butter, 500 g Hack` into three items, each with quantity, list and aisle.
   - 🎤 voice input.
   - Tap an item to tick it off; ✎ edits or deletes it.
@@ -71,6 +72,8 @@ Open `http://<server>:8090`, then go to **More**:
 Good to know:
 - **No login.** Everyone who can reach ReelMeal can read and edit the list – that is how a household shares it.
   Keep it in your LAN or VPN, or put it behind a reverse proxy with authentication (e.g. an access list or Authelia).
+  Private sub-lists are only sent to the device that created them (bound to a secret key stored on that device); they are
+  not encrypted and are part of the server data and backups.
 - **HTTPS** is needed for installing it as an app, for the microphone and for push notifications
   (browsers only allow these on HTTPS or `localhost`). A reverse proxy such as Caddy, Traefik or Nginx Proxy Manager does that.
 - **Voice input and video transcripts** use the bundled Whisper container (CPU, model `small`, about 2 GB RAM).

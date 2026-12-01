@@ -35,8 +35,10 @@
       <button role="tab" data-list="haushalt">Haushalt<b data-open="haushalt"></b></button>
       <button role="tab" data-list="sonstiges">Sonstiges<b data-open="sonstiges"></b></button>
     </div>
+    <div class="subbar" id="subBar" hidden></div>
     <div class="list-meta">
       <span id="listInfo"></span>
+      <button class="icon-btn" id="subEditBtn" aria-label="Liste bearbeiten" hidden><i data-icon="pencil"></i></button>
       <label class="market" title="Sortierung nach Laufweg im Markt"><i data-icon="store"></i><select id="marketSel" aria-label="Markt (Sortierung)"></select><i data-icon="chevron"></i></label>
       <button class="icon-btn" id="shareBtn" aria-label="Liste teilen"><i data-icon="share"></i></button>
     </div>
@@ -206,10 +208,29 @@
     <label>Menge / Notiz<input type="text" name="note" maxlength="200" placeholder="z. B. 500 g"></label>
     <div class="seg small" id="itemTab"><button type="button" data-t="lebensmittel">Lebensmittel</button><button type="button" data-t="haushalt">Haushalt</button><button type="button" data-t="sonstiges">Sonstiges</button></div>
     <label id="itemGroupRow">Abteilung<select name="group"></select></label>
+    <label id="itemSubRow" hidden>Unterliste<select name="sub"></select></label>
   </form>
   <div class="dlg-actions">
     <button class="btn danger" id="itemDelete"><i data-icon="trash"></i>Löschen</button>
     <button class="btn primary" id="itemSave">Speichern</button>
+  </div>
+</dialog>
+
+<!-- Unterliste in „Sonstiges“ anlegen / bearbeiten -->
+<dialog id="subDlg">
+  <div class="dlg-head"><h3 tabindex="-1" autofocus id="subTitle">Neue Liste</h3><button class="icon-btn" data-close aria-label="Schließen"><i data-icon="x"></i></button></div>
+  <form class="dlg-body form" id="subForm" method="dialog">
+    <label>Name<input type="text" name="name" required maxlength="40" placeholder="z. B. Geschenkideen" autocomplete="off"></label>
+    <fieldset class="choice">
+      <legend>Wer sieht die Liste?</legend>
+      <label class="opt"><input type="radio" name="shared" value="1"><span><b><i data-icon="users"></i>Geteilt</b><small>Alle Geräte sehen und bearbeiten sie.</small></span></label>
+      <label class="opt"><input type="radio" name="shared" value="0"><span><b><i data-icon="lock"></i>Privat</b><small>Nur auf diesem Gerät sichtbar.</small></span></label>
+    </fieldset>
+    <p class="hint" id="subHint" hidden></p>
+  </form>
+  <div class="dlg-actions">
+    <button class="btn danger" id="subDelete" hidden><i data-icon="trash"></i>Löschen</button>
+    <button class="btn primary" id="subSave">Anlegen</button>
   </div>
 </dialog>
 

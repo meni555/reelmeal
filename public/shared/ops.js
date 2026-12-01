@@ -19,8 +19,18 @@ export function normalize(s) {
   s.learn ||= {};
   s.settings ||= { servings: 2 };
   s.applied ||= [];
+  s.sublists ||= [];
   return s;
 }
+
+// Unterlisten in „Sonstiges“: geteilt (alle Geräte) oder privat (nur das Gerät, das sie angelegt hat).
+// viewer = das anfragende Gerät; der Server liefert jedem Gerät nur, was es sehen darf.
+export const subOf = (s, id) => s.sublists.find(l => l.id === id) || null;
+export const canSeeSub = (l, viewer) => !!l && (l.shared || (!!viewer && l.owner === viewer));
+export const canSee = (s, item, viewer) => !item.sub || canSeeSub(subOf(s, item.sub), viewer);
+const isPrivate = (s, item) => !!item.sub && !subOf(s, item.sub)?.shared;
+// Unterliste für einen Eintrag: nur in „Sonstiges“ und nur, wenn das Gerät sie sehen darf
+const validSub = (s, tab, sub, viewer) => (tab === 'sonstiges' && sub && canSeeSub(subOf(s, sub), viewer) ? sub : '');
 
 function remember(s, item, now, count) {
   const k = nameKey(item.name);
@@ -46,8 +56,9 @@ export function applyOp(s, op, ctx) {
   return changed;
 }
 
-function run(s, op, { now, newId }) {
-  const find = id => s.items.find(i => i.id === id);
+function run(s, op, { now, newId, viewer = null }) {
+  const vis = i => canSee(s, i, viewer);
+  const find = id => s.items.find(i => i.id === id && vis(i));
   switch (op.type) {
     case 'toggle': {
       const it = find(op.id);
@@ -71,15 +82,16 @@ function run(s, op, { now, newId }) {
         const name = clean(raw.name);
         if (!name) continue;
         const tab = validTab(raw.tab), group = validGroup(tab, raw.group), note = clean(raw.note, 200);
-        // Steht schon offen auf der Liste → nur Menge ergänzen
-        const same = s.items.find(i => !i.checked && i.tab === tab && nameKey(i.name) === nameKey(name));
+        const sub = validSub(s, tab, raw.sub, viewer);
+        // Steht schon offen auf derselben Liste → nur Menge ergänzen
+        const same = s.items.find(i => !i.checked && i.tab === tab && (i.sub || '') === sub && vis(i) && nameKey(i.name) === nameKey(name));
         if (same) {
           same.note = clean(mergeNotes(same.note, note), 200);
         } else {
-          const id = ID_RE.test(raw.id || '') && !find(raw.id) ? raw.id : newId();
-          s.items.push({ id, tab, group, name, note, checked: false });
+          const id = ID_RE.test(raw.id || '') && !s.items.some(i => i.id === raw.id) ? raw.id : newId();
+          s.items.push({ id, tab, group, name, note, checked: false, ...(sub ? { sub } : {}) });
         }
-        remember(s, { name, tab, group }, now, true);
+        if (!sub || subOf(s, sub).shared) remember(s, { name, tab, group }, now, true); // Privates taucht nicht in Vorschlägen anderer auf
         n++;
       }
       return n > 0;
@@ -88,38 +100,42 @@ function run(s, op, { now, newId }) {
       const it = find(op.id);
       if (!it) return false;
       const name = clean(op.name) || it.name, tab = validTab(op.tab || it.tab);
+      const sub = validSub(s, tab, op.sub !== undefined ? op.sub : it.sub, viewer);
       Object.assign(it, { name, tab, group: validGroup(tab, op.group), note: clean(op.note, 200) });
-      remember(s, it, now, false);
+      if (sub) it.sub = sub; else delete it.sub;
+      if (!isPrivate(s, it)) remember(s, it, now, false);
       return true;
     }
     case 'delete': {
       const before = s.items.length;
-      s.items = s.items.filter(i => i.id !== op.id);
+      s.items = s.items.filter(i => i.id !== op.id || !vis(i));
       return s.items.length !== before;
     }
     case 'removeChecked': {
       const before = s.items.length;
       const only = op.tab && Object.hasOwn(GROUPS, op.tab) ? op.tab : null; // optional: nur eine Liste
-      s.items = s.items.filter(i => !i.checked || (only && i.tab !== only));
+      const inScope = i => (!only || i.tab === only) && (typeof op.sub !== 'string' || (i.sub || '') === op.sub) && vis(i);
+      s.items = s.items.filter(i => !i.checked || !inScope(i));
       return s.items.length !== before;
     }
     case 'uncheckAll': {
       let n = 0;
-      s.items.forEach(i => { if (i.checked) { i.checked = false; n++; } });
+      s.items.forEach(i => { if (i.checked && vis(i)) { i.checked = false; n++; } });
       return n > 0;
     }
     case 'setChecked': {
       let n = 0;
       const ids = new Set(Array.isArray(op.ids) ? op.ids : []);
-      s.items.forEach(i => { if (ids.has(i.id) && i.checked !== !!op.checked) { i.checked = !!op.checked; n++; } });
+      s.items.forEach(i => { if (ids.has(i.id) && vis(i) && i.checked !== !!op.checked) { i.checked = !!op.checked; n++; } });
       return n > 0;
     }
     case 'restore': { // Rückgängig nach Löschen
       let n = 0;
       for (const raw of (Array.isArray(op.items) ? op.items : []).slice(0, 300)) {
-        if (!ID_RE.test(raw.id || '') || find(raw.id) || !clean(raw.name)) continue;
-        const tab = validTab(raw.tab);
-        const item = { id: raw.id, tab, group: validGroup(tab, raw.group), name: clean(raw.name), note: clean(raw.note, 200), checked: !!raw.checked };
+        if (!ID_RE.test(raw.id || '') || s.items.some(i => i.id === raw.id) || !clean(raw.name)) continue;
+        const tab = validTab(raw.tab), sub = validSub(s, tab, raw.sub, viewer);
+        if (raw.sub && !sub) continue; // Unterliste gibt es nicht (mehr)
+        const item = { id: raw.id, tab, group: validGroup(tab, raw.group), name: clean(raw.name), note: clean(raw.note, 200), checked: !!raw.checked, ...(sub ? { sub } : {}) };
         s.items.splice(Math.min(Number(raw.index) || 0, s.items.length), 0, item);
         n++;
       }
@@ -172,6 +188,30 @@ function run(s, op, { now, newId }) {
         }))
       }));
       for (const id of Object.keys(s.learn)) if (!s.markets.some(m => m.id === id)) delete s.learn[id];
+      return true;
+    }
+    case 'subAdd': { // neue Unterliste; privat nur mit bekanntem Gerät
+      if (!ID_RE.test(op.id || '') || subOf(s, op.id) || s.sublists.length >= 30) return false;
+      const name = clean(op.name, 40);
+      if (!name || (!op.shared && !viewer)) return false;
+      s.sublists.push({ id: op.id, name, shared: !!op.shared, owner: viewer || '' });
+      return true;
+    }
+    case 'subEdit': {
+      const l = subOf(s, op.id);
+      if (!canSeeSub(l, viewer)) return false;
+      let changed = false;
+      const name = clean(op.name, 40);
+      if (name && name !== l.name) { l.name = name; changed = true; }
+      // privat machen darf nur das Gerät, das die Liste angelegt hat
+      if (typeof op.shared === 'boolean' && op.shared !== l.shared && (op.shared || (viewer && l.owner === viewer))) { l.shared = op.shared; changed = true; }
+      return changed;
+    }
+    case 'subDel': { // Liste samt Einträgen löschen
+      const l = subOf(s, op.id);
+      if (!canSeeSub(l, viewer)) return false;
+      s.sublists = s.sublists.filter(x => x !== l);
+      s.items = s.items.filter(i => i.sub !== l.id);
       return true;
     }
     case 'settings': {
