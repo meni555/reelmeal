@@ -386,6 +386,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 #rSteps li.done .r-ings { opacity: .6; }
 #recipeDlg.cook #rSteps li { font-size: 1.12rem; line-height: 1.55; }
 #recipeDlg.cook .r-ing { font-size: .92rem; }
+#recipeDlg.cook .r-hero { height: 96px; max-height: 96px; object-fit: cover; } /* Foto als schmaler Streifen: die Zubereitung soll gleich zu sehen sein */
 .check-row { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 10px; cursor: pointer; }
 .check-row input { width: 22px; height: 22px; accent-color: var(--ink); flex: none; }
 
