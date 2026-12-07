@@ -146,6 +146,9 @@ Der Bereich **Rezepte** zeigt:
   (Token in Mealie unter *Profil → API-Tokens* erzeugen). Beides liegt in `data/mealie.json` (Rechte 600), übersteht jeden
   Neubau des Containers und wird der App nie zurückgegeben. `MEALIE_URL`/`MEALIE_TOKEN` in der `.env` sind nur die Vorgabe.
 
+Ein Rezept lässt sich direkt per Link öffnen: `/?recipe=saved/<id>` bzw. `/?recipe=mealie/<slug>` (die IDs liefert `GET /api/recipes`),
+z. B. für ein Küchen-Display, das Rezepte per Sprachbefehl zeigt.
+
 ## Sicherungen
 
 Der Server legt Sicherungen der Liste in `data/backups/` ab: stündlich (nur wenn sich etwas geändert hat), bei jedem Start

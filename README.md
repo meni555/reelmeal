@@ -164,6 +164,9 @@ The **Recipes** section shows two libraries:
   **More → Mealie** (create the token in Mealie under *Profile → API Tokens*). Both are stored in `data/mealie.json`
   (mode 600), survive container rebuilds and are never sent back to the app. `MEALIE_URL` / `MEALIE_TOKEN` in `.env` are only defaults.
 
+A recipe can be opened directly by link: `/?recipe=saved/<id>` or `/?recipe=mealie/<slug>` (`GET /api/recipes` lists the IDs),
+for example from a kitchen display that shows recipes on a voice command.
+
 ## Backups
 
 The server keeps snapshots of the list in `data/backups/`: every hour (only if something changed), on every start
