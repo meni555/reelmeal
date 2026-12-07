@@ -63,7 +63,7 @@ const EN = {
   'Im Video „{title}“ wurde kein Rezept erkannt – weder in der Beschreibung noch im Gesprochenen.': 'No recipe found in the video “{title}” – neither in the description nor in what is said.',
   'Keine Zutaten gefunden.': 'No ingredients found.', 'Offline – zum Importieren wird eine Verbindung gebraucht.': 'Offline – importing needs a connection.',
   'Bild konnte nicht geladen werden.': 'Could not load the image.', 'Gemerkt': 'Saved', 'Video': 'Video', '(Rezept für {n})': '(recipe for {n})',
-  '({n} Schritte)': '(one step)||({n} steps)', 'Zutaten': 'Ingredients', 'Zubereitung': 'Method', 'Mitschrift des Videos': 'Video transcript',
+  '({n} Schritte)': '(one step)||({n} steps)', 'Menge': 'Amount', '(Portionen im Rezept unbekannt)': '(servings not given in the recipe)', 'Zutaten': 'Ingredients', 'Zubereitung': 'Method', 'Mitschrift des Videos': 'Video transcript',
   'Abgewählt: Vorräte und was schon auf der Liste steht.': 'Unticked: pantry staples and what is already on the list.',
   'In meinen Rezepten speichern': 'Save to my recipes', 'Beim Hinzufügen zur Liste auch speichern': 'Also save when adding to the list', '„{title}“ in deinen Rezepten gespeichert': 'Saved “{title}” to your recipes', 'Auch in meinen Rezepten speichern (mit meiner Auswahl)': 'Also save to my recipes (with my selection)',
   'Rezept löschen': 'Delete recipe', 'Planen': 'Plan', 'Keine': 'None', 'Alle': 'All', 'steht schon drauf': 'already on list', 'Vorrat': 'pantry',

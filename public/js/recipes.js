@@ -1,7 +1,7 @@
 // Rezepte: Bibliothek (gemerkt + Mealie), Import (Link, Video, Foto) und EIN Rezept-Blatt für alles –
 // Import, gemerkt, Mealie und die Zutaten aus dem Essensplan.
 import { GROUPS, classify, nameKey } from '../shared/groups.js';
-import { scaleNote, addLabel } from '../shared/qty.js';
+import { scaleNote, addLabel, parseNote } from '../shared/qty.js';
 import { $, $$, esc, rid, sleep, icon, app, state, commit, onEnter, toast, api, getJSON, go, isoDate, fmtDay, store, ask } from './core.js';
 import { t, LANG } from './i18n.js';
 
@@ -148,7 +148,9 @@ export function showRecipe(r, from) {
   cur = {
     r, from, base,
     servings: base ? (from.servings || base) : null,
-    sel: r.items.map(it => !it.pantry && !(it.onList ?? onListNow(it.name)))
+    mult: 1, // ohne Portionsangabe im Rezept: Faktor (×½ … ×10)
+    sel: r.items.map(it => !it.pantry && !(it.onList ?? onListNow(it.name))),
+    done: restoreDone(from)
   };
   $('#rTitle').textContent = r.title || t('Rezept');
   const img = $('#rImg');
@@ -167,14 +169,18 @@ export function showRecipe(r, from) {
   $('#rMeta').innerHTML = meta.join('');
   $('#rMeta').hidden = !meta.length;
   $('#rIntro').innerHTML = r.intro || '';
-  $('#rServRow').hidden = !base;
-  $('#rServBase').textContent = base ? t('(Rezept für {n})', { n: base }) : '';
+  $('#rServRow').hidden = week;
+  $('#rServLabel').textContent = t(base ? 'Portionen' : 'Menge');
+  $('#rServBase').textContent = base ? t('(Rezept für {n})', { n: base }) : t('(Portionen im Rezept unbekannt)');
   // Zubereitung + Mitschrift
   const steps = r.steps || [];
   $('#rStepsBox').hidden = !steps.length;
   $('#rStepsN').textContent = steps.length ? t('({n} Schritte)', { n: steps.length }) : '';
-  $('#rSteps').innerHTML = steps.map(x => `<li>${esc(x)}</li>`).join('');
-  $('#rStepsBox').open = false;
+  // Kochansicht (z. B. Küchen-Display): Zubereitung gleich unter den Portionen und aufgeklappt
+  const cook = !!from.cook && steps.length > 0;
+  dlg.classList.toggle('cook', cook);
+  if (cook) $('#rServRow').after($('#rStepsBox')); else $('#rItemsHint').after($('#rStepsBox'));
+  $('#rStepsBox').open = cook;
   $('#rTransBox').hidden = !r.video?.transcript;
   $('#rTrans').textContent = r.video?.transcript || '';
   // Merken / Löschen
@@ -189,14 +195,16 @@ export function showRecipe(r, from) {
   renderIngredients();
   if (!dlg.open) dlg.showModal();
   $('#rTitle').focus();
+  $('#recipeDlg .dlg-body').scrollTop = 0;
 }
 
 $('#rImg').addEventListener('error', e => { e.target.hidden = true; });
 
-function factor() { return cur.base && cur.servings ? cur.servings / cur.base : 1; }
+function factor() { return cur.base && cur.servings ? cur.servings / cur.base : cur.mult || 1; }
+const fmtMult = m => '×' + (Math.floor(m) || '') + (m % 1 ? '½' : ''); // ×½, ×1, ×1½ …
 function renderIngredients() {
   const f = factor();
-  $('#rServ').textContent = cur.servings || '';
+  $('#rServ').textContent = cur.base ? cur.servings || '' : fmtMult(cur.mult);
   $('#rItems').innerHTML = cur.r.items.map((it, n) => {
     const on = it.onList ?? onListNow(it.name);
     const note = scaleNote(it.note, f);
@@ -205,6 +213,7 @@ function renderIngredients() {
       `<span class="box">${icon('check')}</span><span class="txt">${esc(it.name)}${sub ? `<small>${sub}</small>` : ''}</span></label></div>`;
   }).join('');
   updateAdd();
+  renderSteps();
 }
 function updateAdd() {
   const n = cur.sel.filter(Boolean).length;
@@ -224,9 +233,88 @@ $('#rToggleAll').addEventListener('click', () => {
   renderIngredients();
 });
 dlg.addEventListener('click', e => {
-  const s = e.target.closest('[data-rstep]'); if (!s || !cur?.servings) return;
-  cur.servings = Math.min(40, Math.max(1, cur.servings + Number(s.dataset.rstep)));
+  const s = e.target.closest('[data-rstep]'); if (!s || !cur) return;
+  if (cur.base && cur.servings) cur.servings = Math.min(40, Math.max(1, cur.servings + Number(s.dataset.rstep)));
+  else cur.mult = Math.min(10, Math.max(0.5, cur.mult + Number(s.dataset.rstep) / 2));
   renderIngredients();
+});
+
+// ---------- Zubereitung: Schritte abhaken, Zutaten mit Menge je Schritt ----------
+// Erledigte Schritte merkt sich das Gerät pro Rezept für 12 Stunden (übersteht ein Neuladen beim Kochen).
+const refOf = from => (from.kind === 'saved' || from.kind === 'mealie') && from.id ? `${from.kind}/${from.id}` : null;
+function restoreDone(from) {
+  const c = store.get('cook', null), ref = refOf(from);
+  return new Set(ref && c && c.ref === ref && Date.now() - c.at < 12 * 3600e3 ? c.done : []);
+}
+function saveDone() {
+  const ref = refOf(cur.from);
+  if (ref) store.set('cook', { ref, done: [...cur.done], at: Date.now() });
+}
+
+// Mengen im Schritttext ("300 g Wasser") mitrechnen – nur Gewicht, Volumen und Löffel, nie Zeit oder Temperatur
+const AMOUNT_RE = /(\d+(?:[.,]\d+)?(?:\s*\/\s*\d+)?|[½¼¾⅓⅔⅛])\s*(kg|g|ml|l|cl|dl|EL|TL)(?![A-Za-zÄÖÜäöüß])/g;
+function stepHtml(text, f) {
+  if (f === 1) return esc(text);
+  let out = '', last = 0;
+  for (const m of text.matchAll(AMOUNT_RE)) {
+    out += esc(text.slice(last, m.index)) + `<b class="amt">${esc(scaleNote(`${m[1]} ${m[2]}`, f))}</b>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(text.slice(last));
+}
+
+// Welche Zutaten nennt ein Schritt? Über das längste Wort des Zutatennamens, mit einfacher Beugung
+// ("Zwiebel" ↔ "Zwiebeln") und zusammengesetzten Wörtern ("Hähnchenschenkel" ↔ "Hähnchen").
+const SKIP = /^(frisch\w*|gehackt\w*|gemahlen\w*|getrocknet\w*|gerieben\w*|groß\w*|gross\w*|klein\w*|optional|etwas|nach|geschmack|oder|ohne|liter|gramm|stück|packung\w*|dosen?|becher|bund|prisen?|esslöffel|teelöffel)$/;
+const stem = w => (w.length > 5 ? w.replace(/(en|er|e|n|s)$/, '') : w);
+function ingKey(name) {
+  const words = name.toLowerCase().replace(/\(.*?\)/g, ' ').split(/[^a-zäöüß]+/).filter(w => w && !SKIP.test(w));
+  if (!words.length) return null;
+  const w = words.sort((a, b) => b.length - a.length)[0];
+  return w.length >= 4 ? { w, s: stem(w) } : { w, short: true };
+}
+function stepIngredients(text, keys) {
+  // Zutaten sind Substantive: nur großgeschriebene Wörter ("backen" ist kein "Backpulver")
+  const words = text.split(/[^A-Za-zÄÖÜäöüß]+/).filter(w => /^[A-ZÄÖÜ]/.test(w)).map(w => w.toLowerCase());
+  const hits = new Set(), loose = [];
+  for (const w of words) {
+    let strong = false;
+    keys.forEach((k, n) => {
+      if (!k) return;
+      const ok = k.short ? [k.w, k.w + 'er', k.w + 'ern'].includes(w)
+        : w.startsWith(k.s) || (w.length >= 5 && k.w.startsWith(stem(w)));
+      if (ok) { hits.add(n); strong = true; }
+    });
+    if (!strong && w.length >= 5) loose.push(w);
+  }
+  // Wortende nur, wenn sonst nichts passt ("Wasser" → "Mineralwasser")
+  for (const w of loose) keys.forEach((k, n) => { if (k && !k.short && k.w.endsWith(w)) hits.add(n); });
+  return [...hits].sort((a, b) => a - b);
+}
+
+function renderSteps() {
+  const steps = cur.r.steps || [];
+  if (!steps.length) return;
+  // nur Zutaten mit echter Menge ("etwas", "optional" … lassen sich nicht umrechnen)
+  const f = factor(), items = cur.r.items, keys = items.map(it => (it.note && parseNote(it.note).terms.length ? ingKey(it.name) : null));
+  $('#rSteps').innerHTML = steps.map((x, n) => {
+    const ings = stepIngredients(x, keys).map(i => `<span class="r-ing">${esc(items[i].name)} <b>${esc(scaleNote(items[i].note, f))}</b></span>`).join('');
+    const done = cur.done.has(n);
+    return `<li class="step${done ? ' done' : ''}" data-step="${n}" role="checkbox" aria-checked="${done}" tabindex="0">` +
+      `<span class="st">${stepHtml(x, f)}</span>${ings ? `<span class="r-ings">${ings}</span>` : ''}</li>`;
+  }).join('');
+  $('#rStepsDone').textContent = cur.done.size ? ' · ' + t('{n} erledigt', { n: cur.done.size }) : '';
+}
+function toggleStep(li) {
+  const n = Number(li.dataset.step);
+  if (cur.done.has(n)) cur.done.delete(n); else cur.done.add(n);
+  saveDone();
+  renderSteps();
+}
+$('#rSteps').addEventListener('click', e => { const li = e.target.closest('[data-step]'); if (li && cur) toggleStep(li); });
+$('#rSteps').addEventListener('keydown', e => {
+  const li = e.target.closest('[data-step]');
+  if (li && cur && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggleStep(li); li.focus(); }
 });
 
 // Gemerkte Rezepte speichern (abgewählte Zutaten gelten künftig als Vorrat) – gibt die ID zurück.
@@ -331,7 +419,7 @@ $('#dayList').addEventListener('click', e => {
 });
 
 // Rezept aus der Bibliothek oder dem Plan öffnen ("saved/id" bzw. "mealie/slug")
-export async function openRecipeRef(ref, servings) {
+export async function openRecipeRef(ref, servings, opts = {}) {
   const [kind, id] = ref.split('/');
   $('#rTitle').textContent = t('Rezept wird geladen …');
   $('#rMeta').hidden = true; $('#rIntro').innerHTML = ''; $('#rItems').innerHTML = ''; $('#rServRow').hidden = true;
@@ -341,7 +429,7 @@ export async function openRecipeRef(ref, servings) {
   if (!dlg.open) dlg.showModal();
   try {
     const r = await getJSON('/api/recipes/' + ref);
-    showRecipe(r, { kind, id, servings });
+    showRecipe(r, { kind, id, servings, cook: !!opts.cook });
   } catch (e) { rMsg(esc(e.message), true); }
 }
 

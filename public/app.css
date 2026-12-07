@@ -371,6 +371,21 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .fold ol { margin: 0 0 12px; padding-left: 22px; }
 .fold li { margin: 7px 0; line-height: 1.5; }
 .fold p { margin: 0 0 12px; color: var(--muted); font-size: .93rem; white-space: pre-wrap; }
+/* Zubereitung: Schritte zum Abhaken, Zutaten mit Menge je Schritt */
+#rSteps li { margin: 2px 0; padding: 7px 8px 7px 4px; border-radius: 10px; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; transition: background .15s, color .15s; }
+#rSteps li:active { background: var(--surface-2); }
+#rSteps li:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#rSteps li::marker { font-weight: 650; color: var(--muted); }
+#rSteps li.done { color: var(--muted); }
+#rSteps li.done .st { text-decoration: line-through; }
+#rSteps li.done::marker { content: '✓  '; color: var(--accent); }
+#rSteps .amt { font-weight: 650; }
+.r-ings { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.r-ing { padding: 2px 10px; border-radius: 999px; background: var(--surface-2); font-size: .85rem; line-height: 1.6; }
+.r-ing b { font-weight: 650; }
+#rSteps li.done .r-ings { opacity: .6; }
+#recipeDlg.cook #rSteps li { font-size: 1.12rem; line-height: 1.55; }
+#recipeDlg.cook .r-ing { font-size: .92rem; }
 .check-row { display: flex; align-items: center; gap: 10px; min-height: 48px; margin-top: 10px; cursor: pointer; }
 .check-row input { width: 22px; height: 22px; accent-color: var(--ink); flex: none; }
 

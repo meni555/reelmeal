@@ -165,7 +165,11 @@ The **Recipes** section shows two libraries:
   (mode 600), survive container rebuilds and are never sent back to the app. `MEALIE_URL` / `MEALIE_TOKEN` in `.env` are only defaults.
 
 A recipe can be opened directly by link: `/?recipe=saved/<id>` or `/?recipe=mealie/<slug>` (`GET /api/recipes` lists the IDs),
-for example from a kitchen display that shows recipes on a voice command.
+for example from a kitchen display that shows recipes on a voice command. `&cook=1` opens the cooking view (method on top and expanded),
+`&servings=4` sets the servings.
+
+In the method you can tick off steps (the device remembers them for 12 hours), and each step lists the ingredients it mentions
+with the amount for the chosen servings. Recipes without a serving count get a multiplier instead (×½ … ×10).
 
 ## Backups
 

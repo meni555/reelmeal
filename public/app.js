@@ -24,11 +24,13 @@ function sharedLink() {
 }
 
 // Rezept direkt öffnen, z. B. per Sprache vom Küchen-Display: /?recipe=saved/<id> bzw. /?recipe=mealie/<slug>
+// &cook=1: Kochansicht (Zubereitung oben und aufgeklappt) · &servings=4: Portionen
 function recipeLink() {
-  const ref = new URLSearchParams(location.search).get('recipe');
+  const p = new URLSearchParams(location.search), ref = p.get('recipe');
   if (!ref) return;
   history.replaceState(null, '', '/');
-  if (/^(saved|mealie)\/[\w-]{1,200}$/.test(ref)) openRecipeRef(ref);
+  const servings = Math.min(40, Number.parseInt(p.get('servings'), 10) || 0) || undefined;
+  if (/^(saved|mealie)\/[\w-]{1,200}$/.test(ref)) openRecipeRef(ref, servings, { cook: p.get('cook') === '1' });
 }
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
