@@ -93,7 +93,7 @@ Aisles are assigned from a keyword list (`WORDS` in `public/shared/groups.js`) a
 
 - **Links:** pages with structured recipe data (Chefkoch, Lecker, …) work without any AI.
 - **PDFs:** need an AI provider. Ingredients, steps, servings and the photo of the dish are taken over. Scanned PDFs are read as images, so the model
-  has to understand images (max. 8 pages, 3 with Ollama). You can choose several files (max. 25 MB each); each file becomes one recipe.
+  has to understand images (max. 20 pages, 3 with Ollama). You can choose several files (max. 25 MB each). A PDF with several recipes (up to 40) gives one queue entry per recipe.
 - **Screenshots and other pages:** need an AI provider. The first import after a pause takes longer because Ollama has to load the model.
 
 ### AI providers

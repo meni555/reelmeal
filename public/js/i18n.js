@@ -114,7 +114,7 @@ const EN = {
   'Zufällige Auswahl aus deinen Rezepten (zuletzt Gegessenes kommt zuletzt dran):': 'Random pick from your recipes (recently eaten ones come last):',
   // Rezepte
   'Neues Rezept': 'New recipe', 'Link zu einer Rezeptseite, einem Instagram-Reel oder YouTube-Short – oder ein Foto vom Rezept.': 'Link to a recipe page, an Instagram Reel or a YouTube Short – or a photo of the recipe.',
-  'PDF wählen': 'Choose PDF', 'PDF wird hochgeladen …': 'Uploading PDF …', 'Höchstens 20 PDFs auf einmal.': 'At most 20 PDFs at a time.',
+  'PDF wählen': 'Choose PDF', '{n} Rezepte in „{name}“ gefunden.': 'Found {n} recipes in “{name}”.', 'PDF wird hochgeladen …': 'Uploading PDF …', 'Höchstens 20 PDFs auf einmal.': 'At most 20 PDFs at a time.',
   '„{name}“ ist zu groß (max. 25 MB).': '“{name}” is too large (max. 25 MB).',
   'Link einfügen': 'Paste link', 'Laden': 'Load', 'Foto oder Screenshot wählen': 'Choose photo or screenshot', 'Rezepte durchsuchen': 'Search recipes',
   'Meine Rezepte': 'My recipes', '{n} Port.': '{n} serv.', '{n} Zutaten': 'One ingredient||{n} ingredients', '{n} Schritte': 'One step||{n} steps',

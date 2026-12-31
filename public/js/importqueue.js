@@ -21,7 +21,7 @@ function parseLinks(text) {
 function restore() {
   try {
     const values = JSON.parse(sessionStorage.getItem(STORAGE) || '[]');
-    return Array.isArray(values) ? values.filter(item => item && /^[\da-f]{12}$/.test(item.id) && item.url).slice(0, MAX_ENTRIES) : [];
+    return Array.isArray(values) ? values.filter(item => item && /^[\da-f]{12}$/.test(item.id) && item.url).slice(0, 200) : [];
   } catch { return []; }
 }
 
@@ -39,8 +39,8 @@ export function setupImportQueue({ review, report, canAutoOpen }) {
     const summary = t('{n} ausstehend · {ready} bereit · {errors} fehlgeschlagen', { n: pending, ready, errors: entries.length - pending - ready });
     if ($('#impQueueSummary').textContent !== summary) $('#impQueueSummary').textContent = summary;
     const priorFocus = list.contains(document.activeElement) ? document.activeElement.dataset : null;
-    list.innerHTML = entries.map(({ id, url, file, status, result, detail }) => {
-      const title = result?.title || url;
+    list.innerHTML = entries.map(({ id, url, file, name, status, result, detail }) => {
+      const title = result?.title || name || url;
       const description = status === 'pending' ? detail || t('In Warteschlange')
         : status === 'ready' ? t('Bereit zur Prüfung') : detail || t('Import fehlgeschlagen');
       return `<li><div class="imp-info"><b>${esc(title)}</b><small class="${status === 'failed' ? 'imp-error' : ''}">${esc(description)}</small></div>
@@ -63,6 +63,19 @@ export function setupImportQueue({ review, report, canAutoOpen }) {
     timer = setTimeout(() => { timer = null; poll(); }, ms);
   }
 
+  // Mehrere Rezepte in einem PDF: jedes wird ein eigener Eintrag zum Prüfen
+  function split(entry, recipes) {
+    const parts = recipes.map(({ error, ...recipe }) => ({
+      id: [...crypto.getRandomValues(new Uint8Array(6))].map(b => b.toString(16).padStart(2, '0')).join(''),
+      url: entry.url, file: true,
+      ...(error ? { status: 'failed', detail: error, name: recipe.title } : { status: 'ready', detail: '', result: recipe })
+    }));
+    entries = entries.flatMap(other => other.id === entry.id ? parts : [other]);
+    entry.status = 'done'; // Platzhalter ist ersetzt
+    notify();
+    report(t('{n} Rezepte in „{name}“ gefunden.', { n: recipes.length, name: entry.url }));
+  }
+
   async function poll() {
     const entry = entries.find(candidate => candidate.status === 'pending');
     if (!entry || polling) return;
@@ -71,6 +84,7 @@ export function setupImportQueue({ review, report, canAutoOpen }) {
       const job = await getJSON(`/api/import/job/${entry.id}`);
       if (job.done) {
         const { result } = job;
+        if (result?.recipes) return split(entry, result.recipes);
         if (!result?.items?.length) throw new Error(t('Keine Zutaten gefunden.'));
         Object.assign(entry, { status: 'ready', result, detail: '' });
         notify();

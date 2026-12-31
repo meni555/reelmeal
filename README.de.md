@@ -87,7 +87,7 @@ Die Abteilungen werden per Stichwortliste zugeordnet (`WORDS` in `public/shared/
 
 - **Link:** Seiten mit Rezept-Daten (Chefkoch, Lecker, …) funktionieren auch ganz ohne KI.
 - **PDF:** braucht die KI. Übernommen werden Zutaten, Zubereitung, Portionen und das Foto des Gerichts. Gescannte PDFs werden als Bilder gelesen, das
-  Modell muss also Bilder verstehen (max. 8 Seiten, mit Ollama 3). Mehrere Dateien auf einmal sind möglich (je max. 25 MB); jede Datei wird ein Rezept.
+  Modell muss also Bilder verstehen (max. 20 Seiten, mit Ollama 3). Mehrere Dateien auf einmal sind möglich (je max. 25 MB). Aus einem PDF mit mehreren Rezepten (bis 40) wird je Rezept ein Eintrag.
 - **Screenshot und sonstige Seiten:** brauchen die KI. Der erste Import nach einer Pause dauert länger, weil Ollama das Modell erst lädt.
 
 ### KI-Anbieter

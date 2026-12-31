@@ -671,46 +671,102 @@ Erstelle daraus das Rezept auf Deutsch: Titel, Portionen, Zutaten als Einkaufsli
 Ein Eintrag pro Zutat, Artikelnamen kurz (ohne Mengen und Zubereitungshinweise), passende Supermarkt-Abteilung.
 Der Text kann mehrspaltig sein: Dann stehen Zutaten und Zubereitung nebeneinander in derselben Zeile.
 Mengen genau übernehmen, auch bloße Stückzahlen ("1 Zwiebel" → note "1"); ist keine Menge genannt, bleibt note leer – nichts erfinden.
+Zutaten für Topping, Soße oder Beilage gehören dazu. Portionen nur angeben, wenn sie im PDF stehen, sonst 0.
 Grundzutaten wie Salz, Öl, Wasser mit pantry=true. Kopf- und Fußzeilen, Werbung und Links ignorieren.
-Enthält das PDF mehrere Rezepte, nimm nur das erste vollständige.
+Ist ein bestimmtes Rezept genannt, nimm nur dieses und lass alle anderen weg.
 Ist kein Rezept erkennbar, gib leere items und steps zurück.`;
+
+// Erst alle Rezepte im PDF finden, dann jedes einzeln auslesen – so wird auch bei vielen die Antwort nicht zu lang
+const PDF_LIST_SCHEMA = {
+  type: 'object',
+  properties: { recipes: { type: 'array', items: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'Titel genau wie im PDF' },
+      from: { type: 'integer', description: 'Erste Seite des Rezepts (Nummer aus "=== Seite n ===")' },
+      to: { type: 'integer', description: 'Letzte Seite des Rezepts' }
+    },
+    required: ['title', 'from', 'to'], additionalProperties: false
+  } } },
+  required: ['recipes'], additionalProperties: false
+};
+const PDF_LIST_SYSTEM = `Du bekommst die Seiten eines PDFs. Liste alle Kochrezepte darin der Reihe nach auf, jedes genau einmal, mit Titel und Seiten.
+Ein Rezept hat eine eigene Zutatenliste. Teile eines Gerichts (Soße, Teig, Beilage, Topping) gehören zum Rezept und zählen nicht einzeln.
+Inhaltsverzeichnis, Tipps, Varianten ohne Zutatenliste und Werbung sind keine Rezepte.
+Geht ein Rezept auf der nächsten Seite weiter, gehört diese dazu. Gibt es kein Rezept, gib eine leere Liste zurück.`;
+const PDF_MAX_RECIPES = 40;
+const bad = message => Object.assign(new Error(message), { status: 422 });
 
 async function importFromPdf(file, dir, progress = () => {}) {
   const cfg = aiConfig();
-  if (!cfg) throw Object.assign(new Error('Für den PDF-Import wird eine KI-Anbindung benötigt (Mehr → KI-Anbindung).'), { status: 422 });
+  if (!cfg) throw bad('Für den PDF-Import wird eine KI-Anbindung benötigt (Mehr → KI-Anbindung).');
   progress('PDF wird gelesen …');
-  const info = await pdfInfo(file), text = await pdfText(file);
-  const scanned = (text.match(/\p{L}/gu) || []).length < 80;
-  const local = cfg.provider === 'ollama', maxPages = local ? 3 : 8; // lokal passt weniger ins Kontextfenster
-  const ask = async content => {
-    progress(`KI liest das Rezept (${aiLabel()}) …`);
-    return askAI(content, PDF_SCHEMA, PDF_SYSTEM + CALORIE_PROMPT, cfg);
+  const info = await pdfInfo(file), texts = await pdfText(file);
+  const local = cfg.provider === 'ollama', maxPages = local ? 3 : 20; // lokal passt weniger ins Kontextfenster
+  const maxText = cloudAI() ? 200_000 : 15_000;
+  const all = Array.from({ length: info.pages }, (_, i) => i + 1);
+  const textOf = pages => pages.map(p => `=== Seite ${p} ===\n${texts[p - 1] || ''}`).join('\n\n');
+  let images = null; // gesetzt: Seiten als Bilder statt als Text
+  const content = (pages, task) => images
+    ? [...pages.flatMap(p => [{ type: 'text', text: `=== Seite ${p} ===` }, images[p - 1]]), { type: 'text', text: task }]
+    : [{ type: 'text', text: `${task}\n\nText des PDFs:\n\n${textOf(pages)}` }];
+  const list = async () => {
+    progress('Rezepte im PDF werden gesucht …');
+    const out = await askAI(content(all, 'Welche Rezepte stehen in diesem PDF?'), PDF_LIST_SCHEMA, PDF_LIST_SYSTEM, cfg);
+    return (Array.isArray(out.recipes) ? out.recipes : []).map(r => {
+      const page = n => Math.min(info.pages, Math.max(1, Math.round(Number(n)) || 1));
+      const from = page(r.from), to = Math.max(from, page(r.to));
+      return { title: clean(r.title, 200), pages: all.slice(from - 1, to) };
+    }).filter(r => r.title);
   };
-  const fromPages = async () => ask([
-    ...(await pdfPages(file, dir, local ? 1400 : 1600)).map(b => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b.toString('base64') } })),
-    { type: 'text', text: 'Lies das Rezept auf diesen PDF-Seiten.' }
-  ]);
-  let out, viaPages = scanned;
-  if (scanned) {
-    if (info.pages > maxPages) throw Object.assign(new Error(`Das gescannte PDF hat zu viele Seiten (max. ${maxPages}) – bitte nur die Seiten mit dem Rezept wählen.`), { status: 422 });
-    out = await fromPages();
+  const usePages = async () => {
+    images = (await pdfPages(file, dir, local ? 1400 : 1600))
+      .map(b => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b.toString('base64') } }));
+  };
+
+  let found;
+  if ((texts.join('').match(/\p{L}/gu) || []).length < 80) { // gescannt
+    if (info.pages > maxPages) throw bad(`Das gescannte PDF hat zu viele Seiten (max. ${maxPages}) – bitte nur die Seiten mit dem Rezept wählen.`);
+    await usePages();
+    found = await list();
   } else {
     // Lieber ablehnen als still nur den Anfang auswerten
-    if (text.length > (cloudAI() ? 60000 : 15000)) throw Object.assign(new Error('Das PDF ist zu lang – bitte nur die Seiten mit dem Rezept wählen.'), { status: 422 });
-    out = await ask([{ type: 'text', text: `Text des PDFs:\n\n${text}` }]);
+    if (textOf(all).length > maxText) throw bad('Das PDF ist zu lang – bitte nur die Seiten mit dem Rezept wählen.');
+    found = await list();
     // Rezept als Bild im PDF, nur Beiwerk als Text
-    if (!out.items?.length && info.pages <= maxPages && cfg.provider !== 'deepseek') { out = await fromPages(); viaPages = true; }
+    if (!found.length && info.pages <= maxPages && cfg.provider !== 'deepseek') { await usePages(); found = await list(); }
   }
-  const calories = recipeCalories(out.calories, [['text', text]], null, viaPages);
-  const image = viaPages ? null : await pdfImage(file, dir, info).catch(e => { console.error('PDF-Foto:', e.message); return null; });
-  return { ...tidy({ ...out, servings: out.servings || null }, cloudAI()),
-    steps: (Array.isArray(out.steps) ? out.steps : []).map(x => clean(x, 1000)).filter(Boolean).slice(0, 40),
-    ...(calories ? { calories } : {}), ...image };
+  if (!found.length) throw bad('Im PDF wurde kein Rezept gefunden.');
+  if (found.length > PDF_MAX_RECIPES) throw bad(`Das PDF enthält zu viele Rezepte (max. ${PDF_MAX_RECIPES}) – bitte in mehreren Teilen importieren.`);
+
+  const single = found.length === 1;
+  const read = async (recipe, i) => {
+    progress(single ? `KI liest das Rezept (${aiLabel()}) …` : `KI liest Rezept ${i + 1} von ${found.length} …`);
+    const pages = single ? all : recipe.pages;
+    const out = await askAI(content(pages, single ? 'Lies das Rezept aus diesem PDF.' : `Lies nur das Rezept "${recipe.title}" aus diesem PDF.`), PDF_SCHEMA, PDF_SYSTEM + CALORIE_PROMPT, cfg);
+    const r = tidy({ ...out, title: out.title || recipe.title, servings: out.servings || null }, cloudAI());
+    if (!r.items.length) throw bad('Keine Zutaten gefunden.');
+    // Eine Seite, auf der ein anderes Rezept beginnt, kann dessen Foto und kcal zeigen: Foto nur von eigenen Seiten,
+    // kcal dann nur, wenn die KI sie diesem Rezept zugeordnet hat (nicht die Textsuche)
+    const own = pages.filter(p => single || !found.some(other => other !== recipe && other.pages[0] === p));
+    let calories = recipeCalories(out.calories, [['text', textOf(pages)]], null, !!images);
+    if (own.length < pages.length && calories?.method !== 'model') calories = null;
+    const image = images || !own.length ? null : await pdfImage(file, dir, own, info).catch(e => { console.error('PDF-Foto:', e.message); return null; });
+    return { ...r, steps: (Array.isArray(out.steps) ? out.steps : []).map(x => clean(x, 1000)).filter(Boolean).slice(0, 40),
+      ...(calories ? { calories } : {}), ...image };
+  };
+  if (single) return read(found[0], 0);
+  const results = [], step = local ? 1 : 4; // Cloud: ein paar gleichzeitig
+  for (let i = 0; i < found.length; i += step) {
+    results.push(...await Promise.all(found.slice(i, i + step).map((recipe, k) => read(recipe, i + k)
+      .catch(e => { console.error(`PDF-Rezept "${recipe.title}":`, e.message); return { title: recipe.title, error: e.message || 'Fehler' }; }))));
+  }
+  return { recipes: results };
 }
-async function pdfImage(file, dir, info) {
-  const found = await pdfPhoto(file, dir, info);
+async function pdfImage(file, dir, pages, size) {
+  const found = await pdfPhoto(file, dir, pages, size);
   if (!found) return null;
-  const jpg = found.jpg ? found.file : path.join(dir, 'photo.jpg');
+  const jpg = found.jpg ? found.file : found.file.replace(/\.png$/, '-foto.jpg');
   if (!found.jpg) await runFfmpeg(['-v', 'error', '-i', found.file, '-q:v', '3', jpg]);
   if ((await fs.stat(jpg)).size > IMG_BYTES) return null;
   return storeImage(await fs.readFile(jpg));
@@ -1534,6 +1590,9 @@ const EN_MSG = [
   [/^Für den PDF-Import wird eine KI-Anbindung benötigt.*$/, 'PDF import needs an AI provider (More → AI provider).'],
   [/^Das gescannte PDF hat zu viele Seiten \(max\. (\d+)\).*$/, 'The scanned PDF has too many pages (max. $1) – please choose only the pages with the recipe.'],
   [/^Das PDF ist zu lang.*$/, 'The PDF is too long – please choose only the pages with the recipe.'],
+  [/^Rezepte im PDF werden gesucht …$/, 'Looking for recipes in the PDF …'], [/^KI liest Rezept (\d+) von (\d+) …$/, 'AI is reading recipe $1 of $2 …'],
+  [/^Im PDF wurde kein Rezept gefunden\.$/, 'No recipe found in the PDF.'], [/^Keine Zutaten gefunden\.$/, 'No ingredients found.'],
+  [/^Das PDF enthält zu viele Rezepte \(max\. (\d+)\).*$/, 'The PDF contains too many recipes (max. $1) – please import it in several parts.'],
   [/^PDF wird gelesen …$/, 'Reading the PDF …'],
   [/^Wartet auf einen anderen Import …$/, 'Waiting for another import …'],
   [/^Rezept wird gelesen …$/, 'Reading the recipe …'],
@@ -1795,7 +1854,8 @@ const server = http.createServer(async (req, res) => {
       const job = importJobs.get(m[1]);
       if (!job) return json(res, 404, { error: trMsg('Import nicht mehr vorhanden – bitte neu starten.', req) });
       if (!job.done) return json(res, 200, { done: false, stage: trMsg(job.stage, req), s: Math.round((Date.now() - job.t) / 1000) });
-      return job.error ? json(res, job.status, { error: trMsg(job.error, req) }) : json(res, 200, { done: true, result: job.result });
+      return job.error ? json(res, job.status, { error: trMsg(job.error, req) }) : json(res, 200, { done: true, result: job.result?.recipes
+        ? { recipes: job.result.recipes.map(r => r.error ? { ...r, error: trMsg(r.error, req) } : r) } : job.result });
     }
     if (req.method === 'POST' && url.pathname === '/api/import/queue') {
       const body = await readBody(req, 500_000);
