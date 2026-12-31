@@ -14,7 +14,8 @@ Gemeinsame Einkaufsliste zum Abhaken – mit Essensplan und Rezepten. Navigation
 - **Liste:** drei Listen – Lebensmittel, Haushalt und **Sonstiges** für freie Notizen („Paket abholen“), die nie umsortiert werden;
   in „Sonstiges“ eigene Unterlisten (z. B. Geschenkideen), jeweils mit allen Geräten geteilt oder privat für das Gerät, das sie anlegt –, Markt-Sortierung, Eingabezeile unten („2 l Milch, Butter, 500 g Hack“ →
   drei Artikel mit Menge, Liste und Abteilung), 🎤 Spracheingabe. Antippen = abhaken, ✎ = bearbeiten/löschen.
-  Abgehaktes wandert nach einer Sekunde in „Erledigt“ (dort Zurücksetzen/Löschen).
+  Abgehaktes wandert nach einer Sekunde in „Erledigt“ (dort Zurücksetzen/Löschen). Auf Wunsch löscht ReelMeal es nach einer
+  frei wählbaren Zahl von Stunden oder Tagen von selbst (**Mehr → Einkaufsliste**, normalerweise aus).
 - **Plan:** Woche mit einem Essen pro Tag, Zutaten auf die Portionen umgerechnet auf die Liste, Wochenvorschlag.
 - **Rezepte:** Import per Link, Reel/Short oder Foto; Bibliothek (gemerkt + Mealie) mit Suche und Foto des Gerichts. Ein Rezept-Blatt für
   alles: Portionen umrechnen, Zutaten abwählen (Vorräte und was schon drauf steht sind abgewählt), Zubereitung,

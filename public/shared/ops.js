@@ -32,6 +32,19 @@ const isPrivate = (s, item) => !!item.sub && !subOf(s, item.sub)?.shared;
 // Unterliste für einen Eintrag: nur in „Sonstiges“ und nur, wenn das Gerät sie sehen darf
 const validSub = (s, tab, sub, viewer) => (tab === 'sonstiges' && sub && canSeeSub(subOf(s, sub), viewer) ? sub : '');
 
+// Häkchen setzen/entfernen und merken, seit wann – davon hängt das automatische Löschen ab
+function setCheck(item, checked, now) {
+  item.checked = checked;
+  if (checked) item.checkedAt = now; else delete item.checkedAt;
+}
+export const MAX_AUTO_DELETE_H = 365 * 24;
+// Automatisches Löschen (Einstellung, normalerweise aus): was lange genug abgehakt ist. Notizen in „Sonstiges“ bleiben.
+export function expiredItems(s, now) {
+  const hours = s.settings.autoDeleteHours;
+  if (!hours) return [];
+  return s.items.filter(i => i.checked && i.tab !== 'sonstiges' && i.checkedAt && i.checkedAt <= now - hours * 3600e3);
+}
+
 function remember(s, item, now, count) {
   const k = nameKey(item.name);
   const h = s.history[k] || { name: item.name, count: 0 };
@@ -63,7 +76,7 @@ function run(s, op, { now, newId, viewer = null }) {
     case 'toggle': {
       const it = find(op.id);
       if (!it || it.checked === !!op.checked) return false;
-      it.checked = !!op.checked;
+      setCheck(it, !!op.checked, now);
       if (it.checked && op.market && s.markets.some(m => m.id === op.market)) {
         const l = (s.learn[op.market] ||= { trips: [], cur: null });
         if (!l.cur || now - l.cur.at > TRIP_GAP) {
@@ -122,13 +135,13 @@ function run(s, op, { now, newId, viewer = null }) {
     }
     case 'uncheckAll': {
       let n = 0;
-      s.items.forEach(i => { if (i.checked && vis(i)) { i.checked = false; n++; } });
+      s.items.forEach(i => { if (i.checked && vis(i)) { setCheck(i, false, now); n++; } });
       return n > 0;
     }
     case 'setChecked': {
       let n = 0;
       const ids = new Set(Array.isArray(op.ids) ? op.ids : []);
-      s.items.forEach(i => { if (ids.has(i.id) && vis(i) && i.checked !== !!op.checked) { i.checked = !!op.checked; n++; } });
+      s.items.forEach(i => { if (ids.has(i.id) && vis(i) && i.checked !== !!op.checked) { setCheck(i, !!op.checked, now); n++; } });
       return n > 0;
     }
     case 'restore': { // Rückgängig nach Löschen
@@ -137,7 +150,7 @@ function run(s, op, { now, newId, viewer = null }) {
         if (!ID_RE.test(raw.id || '') || s.items.some(i => i.id === raw.id) || !clean(raw.name)) continue;
         const tab = validTab(raw.tab), sub = validSub(s, tab, raw.sub, viewer);
         if (raw.sub && !sub) continue; // Unterliste gibt es nicht (mehr)
-        const item = { id: raw.id, tab, group: validGroup(tab, raw.group), name: clean(raw.name), note: clean(raw.note, 200), checked: !!raw.checked, ...(sub ? { sub } : {}) };
+        const item = { id: raw.id, tab, group: validGroup(tab, raw.group), name: clean(raw.name), note: clean(raw.note, 200), checked: !!raw.checked, ...(raw.checked ? { checkedAt: now } : {}), ...(sub ? { sub } : {}) };
         if (tab === 'lebensmittel' && Array.isArray(raw.recipeLabels))
           item.recipeLabels = raw.recipeLabels.slice(0, 60).map(label => clean(label, 120)).filter(Boolean);
         s.items.splice(Math.min(Number(raw.index) || 0, s.items.length), 0, item);
@@ -219,10 +232,21 @@ function run(s, op, { now, newId, viewer = null }) {
       return true;
     }
     case 'settings': {
-      const servings = Math.min(20, Math.max(1, Math.round(Number(op.servings) || 2)));
-      if (s.settings.servings === servings) return false;
-      s.settings.servings = servings;
-      return true;
+      let changed = false;
+      if (op.servings !== undefined) {
+        const servings = Math.min(20, Math.max(1, Math.round(Number(op.servings) || 2)));
+        if (s.settings.servings !== servings) { s.settings.servings = servings; changed = true; }
+      }
+      if (op.autoDeleteHours !== undefined) {
+        const hours = Math.min(MAX_AUTO_DELETE_H, Math.max(0, Math.round(Number(op.autoDeleteHours) || 0)));
+        if ((s.settings.autoDeleteHours || 0) !== hours) {
+          s.settings.autoDeleteHours = hours;
+          // Frist beginnt mit der neuen Einstellung – sonst wäre altes Abgehaktes sofort weg
+          if (hours) s.items.forEach(i => { if (i.checked) i.checkedAt = now; });
+          changed = true;
+        }
+      }
+      return changed;
     }
     default:
       return false;

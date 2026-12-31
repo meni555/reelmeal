@@ -10,6 +10,7 @@ onEnter('more', () => {
   $('#langSel').value = LANG_PREF;
   $('#deviceName').value = state.devices[device] || '';
   $('#defServings').textContent = state.settings.servings || 2;
+  renderAutoDelete();
   mkDraft = structuredClone(state.markets);
   mkSel = Math.max(0, mkDraft.findIndex(m => m.id === app.market));
   renderMarketEditor();
@@ -29,6 +30,24 @@ $('#view-more').addEventListener('click', e => {
   commit({ type: 'settings', servings: n });
   $('#defServings').textContent = n;
 });
+
+// Abgehaktes automatisch löschen: gilt für alle Geräte, normalerweise aus
+function renderAutoDelete() {
+  const hours = state.settings.autoDeleteHours || 0, days = hours % 24 === 0;
+  $('#autoDel').checked = hours > 0;
+  $('#autoDelRow').hidden = !hours;
+  if (hours) { $('#autoDelN').value = days ? hours / 24 : hours; $('#autoDelUnit').value = days ? '24' : '1'; }
+  $('#autoDelHint').textContent = t(hours
+    ? 'Zählt ab dem Abhaken und gilt für Lebensmittel und Haushalt auf allen Geräten. Eine neue Frist beginnt für schon Abgehaktes von vorn. Notizen bleiben.'
+    : 'Aus: Abgehaktes bleibt unter „Erledigt“ und lässt sich für den nächsten Einkauf wieder aktivieren.');
+}
+function saveAutoDelete() {
+  const unit = Number($('#autoDelUnit').value), n = Math.round(Number($('#autoDelN').value));
+  const hours = $('#autoDel').checked ? Math.min(365 * 24, Math.max(1, n || 1) * unit) : 0;
+  commit({ type: 'settings', autoDeleteHours: hours });
+  renderAutoDelete();
+}
+for (const id of ['#autoDel', '#autoDelN', '#autoDelUnit']) $(id).addEventListener('change', saveAutoDelete);
 
 // ---------- KI-Anbindung – Keys bleiben auf dem Server, hier nur "gespeichert (…abcd)" ----------
 let aiStatus = null;

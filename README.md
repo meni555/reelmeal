@@ -19,6 +19,7 @@ Navigation at the bottom: **List · Plan · Recipes · More**.
   - 🎤 voice input.
   - Tap an item to tick it off; ✎ edits or deletes it.
   - Ticked items move into a collapsed "Done" section after a second, where they can be reset or removed.
+  - Optional: delete ticked items automatically after a number of hours or days you choose (**More → Shopping list**, off by default).
 - **Plan:** one meal per day. Ingredients go onto the list scaled to the planned servings, and a weekly plan can be suggested.
 - **Recipes:**
   - Import from a link, an Instagram Reel or YouTube Short, or a photo.

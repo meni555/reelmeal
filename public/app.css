@@ -111,7 +111,7 @@ dialog.ask { max-width: 420px; }
 .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--muted); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; margin-right: 8px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-input[type=text], input[type=url], input[type=password], input[type=email], input[type=search], select, textarea {
+input[type=text], input[type=url], input[type=password], input[type=email], input[type=number], input[type=search], select, textarea {
   font: inherit; font-size: 16px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 10px;
   padding: 10px 12px; min-height: 46px; min-width: 0; width: 100%; max-width: 100%;
 }
@@ -501,3 +501,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .imp-info small { display: block; color: var(--muted); }
 .imp-info .imp-error { color: var(--danger); }
 .imp-controls { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+/* Mehr → Einkaufsliste: Frist fürs automatische Löschen */
+.auto-del { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.auto-del[hidden] { display: none; }
+.form label.check-row { display: flex; flex-direction: row; justify-content: flex-start; margin-top: 0; font-size: 1rem; color: var(--ink); }

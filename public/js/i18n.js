@@ -139,6 +139,9 @@ const EN = {
   'Zutaten für den Plan': 'Ingredients for the plan', 'Zutaten werden zusammengestellt …': 'Collecting ingredients …', 'Nicht geladen: {list}': 'Not loaded: {list}',
   // Einstellungen
   'Dieses Gerät': 'This device', 'Name – erscheint in Benachrichtigungen': 'Name – shown in notifications', 'z. B. Kim': 'e.g. Kim',
+  'Abgehaktes automatisch löschen': 'Delete ticked items automatically', 'Nach': 'After', 'Stunden': 'Hours', 'Tage': 'Days',
+  'Zählt ab dem Abhaken und gilt für Lebensmittel und Haushalt auf allen Geräten. Eine neue Frist beginnt für schon Abgehaktes von vorn. Notizen bleiben.': 'Counts from when an item is ticked and applies to groceries and household on all devices. Changing the time restarts it for items already ticked. Notes are kept.',
+  'Aus: Abgehaktes bleibt unter „Erledigt“ und lässt sich für den nächsten Einkauf wieder aktivieren.': 'Off: ticked items stay under “Done” and can be reactivated for the next shopping trip.',
   'Sprache': 'Language', 'Automatisch': 'Automatic', 'Standard-Portionen': 'Default servings', 'weniger': 'fewer', 'mehr': 'more',
   'KI-Anbindung': 'AI provider', 'Für Rezept-Import, Videos, Screenshots, Wochenvorschlag und Spracheingabe.': 'For recipe import, videos, screenshots, weekly suggestions and voice input.',
   'Anbieter': 'Provider', 'Lokal (Ollama)': 'Local (Ollama)', 'Aus': 'Off', 'API-Key': 'API key', 'Gespeicherten Key löschen': 'Delete saved key',

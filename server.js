@@ -13,7 +13,7 @@ import webpush from 'web-push';
 import jpeg from 'jpeg-js';
 import { GROUPS, OLD_GROUPS, PANTRY_RE, classify, keywordGroup, nameKey } from './public/shared/groups.js';
 import { mergeNotes, scaleNote, addLabel } from './public/shared/qty.js';
-import { normalize, applyOp, clean, canSee, canSeeSub } from './public/shared/ops.js';
+import { normalize, applyOp, expiredItems, clean, canSee, canSeeSub } from './public/shared/ops.js';
 import { createPicnic } from './picnic/service.js';
 import { CALORIE_PROPERTY, CALORIE_PROMPT, recipeCalories, structuredCalories, validateCalories } from './recipe-calories.js';
 import { parseSpoken, guessTab } from './public/shared/speech.js';
@@ -1746,6 +1746,18 @@ backup('start').catch(e => console.error('Sicherung fehlgeschlagen:', e.message)
 setInterval(() => backup().catch(e => console.error('Sicherung fehlgeschlagen:', e.message)), 3600 * 1000).unref();
 setTimeout(() => backfillPhotos().catch(e => console.error('Fotos nachladen:', e.message)).then(cleanImages), 20000).unref();
 setInterval(() => cleanImages().catch(() => {}), 24 * 3600 * 1000).unref();
+// Abgehaktes nach der eingestellten Frist löschen (Mehr → Einkaufsliste); ohne Push-Nachricht, mit Sicherung davor
+async function deleteExpired() {
+  if (!expiredItems(state, Date.now()).length) return;
+  await backup('vor-loeschen').catch(e => console.error('Sicherung fehlgeschlagen:', e.message));
+  const gone = new Set(expiredItems(state, Date.now())); // nach dem Warten neu prüfen: evtl. gerade wieder aktiviert
+  if (!gone.size) return;
+  state.items = state.items.filter(i => !gone.has(i));
+  state.version++;
+  await saveState(); broadcast(); picnic.schedule();
+  console.log(`Automatisch gelöscht: ${gone.size} abgehakte Artikel`);
+}
+setInterval(() => deleteExpired().catch(e => console.error('Automatisches Löschen:', e.message)), 60_000).unref();
 const sttLabel = STT_PROVIDER === 'openai' ? `OpenAI (${OPENAI_STT_MODEL})`
   : ['Whisper', WHISPER_GPU_URL && 'GPU', WHISPER_URL && 'CPU'].filter(Boolean).join(' ');
 server.listen(PORT, () => console.log(`ReelMeal läuft auf Port ${PORT} (KI: ${aiLabel() || 'aus'}, Mealie: ${mealieUrl() || 'aus'}, Spracherkennung: ${sttAvailable() ? sttLabel : 'aus'})`));

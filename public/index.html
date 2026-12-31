@@ -94,6 +94,16 @@
     </div>
 
     <div class="card form">
+      <h2>Einkaufsliste</h2>
+      <label class="check-row"><input type="checkbox" id="autoDel"><span>Abgehaktes automatisch löschen</span></label>
+      <div class="auto-del" id="autoDelRow" hidden>
+        <label>Nach<input type="number" id="autoDelN" min="1" max="365" step="1" inputmode="numeric" value="7"></label>
+        <label>Einheit<select id="autoDelUnit"><option value="24">Tage</option><option value="1">Stunden</option></select></label>
+      </div>
+      <p class="hint" id="autoDelHint"></p>
+    </div>
+
+    <div class="card form">
       <h2>Essensplan</h2>
       <div class="stepper-row">
         <span>Standard-Portionen</span>
