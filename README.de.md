@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><i>Eine gemeinsame Einkaufsliste, die aus Rezeptvideos, Links und Fotos Einkäufe macht.</i></p>
+<p align="center"><i>Eine gemeinsame Einkaufsliste, die aus Rezeptvideos, Links, Fotos und PDFs Einkäufe macht.</i></p>
 
 [English](README.md) · **Deutsch**
 
@@ -99,7 +99,7 @@ dort erscheinen nur die letzten 4 Zeichen. Wer die App erreicht, kann den Anbiet
 
 Vorgaben per `.env` sind weiterhin möglich: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY` sowie
 `CLAUDE_MODEL`, `OPENAI_MODEL`, `DEEPSEEK_MODEL`. „Automatisch“ nimmt Ollama, falls eingerichtet, sonst den ersten
-Anbieter mit Key. DeepSeek liest keine Bilder (kein Screenshot-Import) und hält sich nicht garantiert ans JSON-Schema.
+Anbieter mit Key. DeepSeek liest keine Bilder (kein Import von Screenshots und gescannten PDFs) und hält sich nicht garantiert ans JSON-Schema.
 Mit einem Cloud-Anbieter zerlegt auch die Spracheingabe den Text per KI.
 
 ### Cloud-Spracherkennung und Rezeptanalyse

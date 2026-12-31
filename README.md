@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center"><i>A shared shopping list that turns recipe videos, links and photos into groceries.</i></p>
+<p align="center"><i>A shared shopping list that turns recipe videos, links, photos and PDFs into groceries.</i></p>
 
 **English** · [Deutsch](README.de.md)
 
@@ -113,7 +113,7 @@ Anyone who can reach the app can switch providers but cannot read a key.
 
 **Behaviour:**
 - "Automatic" uses Ollama if it is configured, otherwise the first provider that has a key.
-- DeepSeek cannot read images (no screenshot import) and does not reliably follow the JSON schema.
+- DeepSeek cannot read images (no import of screenshots or scanned PDFs) and does not reliably follow the JSON schema.
 - With a cloud provider, voice input is also split into items by the AI.
 
 ### Cloud transcription and analysis

@@ -2,7 +2,7 @@
 # slim (glibc) statt alpine: dort läuft das von der NVIDIA-Runtime eingebundene nvidia-smi (GPU-Check für Whisper)
 FROM node:22-trixie-slim
 LABEL org.opencontainers.image.source="https://github.com/meni555/reelmeal" \
-      org.opencontainers.image.description="Self-hosted shared shopping list with meal planning and recipe import from links, Reels, Shorts and photos"
+      org.opencontainers.image.description="Self-hosted shared shopping list with meal planning and recipe import from links, Reels, Shorts, photos and PDFs"
 WORKDIR /app
 ENV NODE_ENV=production PORT=8080 DATA_DIR=/data
 # yt-dlp (Einzeldatei, bringt Python mit) für den Rezept-Import aus Reels/Shorts – passend zur Architektur
