@@ -247,15 +247,17 @@ export async function copyText(text) {
 }
 
 // ---------- Rückfrage (statt confirm) ----------
-export function ask({ title, text = '', ok, danger = false }) {
+// check: optionales Häkchen (vorausgewählt) – dann kommt statt true { checked } zurück
+export function ask({ title, text = '', ok, danger = false, check = '' }) {
   const d = $('#askDlg');
   $('#askTitle').textContent = title;
   $('#askText').textContent = text; $('#askText').hidden = !text;
+  $('#askCheckRow').hidden = !check; $('#askCheckText').textContent = check; $('#askCheck').checked = true;
   $('#askYes').textContent = ok;
   $('#askYes').classList.toggle('danger', danger);
   return new Promise(resolve => {
     let answer = false;
-    const yes = () => { answer = true; d.close(); };
+    const yes = () => { answer = check ? { checked: $('#askCheck').checked } : true; d.close(); };
     const no = () => d.close();
     $('#askYes').onclick = yes; $('#askNo').onclick = no;
     d.addEventListener('close', () => resolve(answer), { once: true });

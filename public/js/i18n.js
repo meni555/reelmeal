@@ -139,6 +139,7 @@ const EN = {
   'Zutaten für den Plan': 'Ingredients for the plan', 'Zutaten werden zusammengestellt …': 'Collecting ingredients …', 'Nicht geladen: {list}': 'Not loaded: {list}',
   // Einstellungen
   'Dieses Gerät': 'This device', 'Name – erscheint in Benachrichtigungen': 'Name – shown in notifications', 'z. B. Kim': 'e.g. Kim',
+  'Auch aus dem Essensplan entfernen ({days})': 'Also remove from the meal plan ({days})',
   'Datenspeicher': 'Data storage',
   'Wo Liste, Essensplan und Rezepte liegen. Fotos, API-Keys und Sicherungen bleiben immer im Datenordner auf deinem Server.': 'Where the list, meal plan and recipes are kept. Photos, API keys and backups always stay in the data folder on your server.',
   'Speichern in': 'Store in',

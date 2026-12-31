@@ -525,10 +525,18 @@ $('#rSaveOnly').addEventListener('click', async () => {
 
 $('#rDelete').addEventListener('click', async () => {
   if (!cur || cur.from.kind !== 'saved') return;
-  if (!await ask({ title: t('„{title}“ aus deinen Rezepten löschen?', { title: cur.r.title }), ok: t('Löschen'), danger: true })) return;
+  const { id } = cur.from, today = isoDate(new Date());
+  // Ab heute eingeplant? Dann gleich mit entfernen; vergangene Tage bleiben als Rückblick stehen
+  const planned = () => Object.keys(state.plan).filter(d => d >= today && state.plan[d].recipe?.kind === 'saved' && state.plan[d].recipe.id === id).sort();
+  const days = planned();
+  const shown = days.slice(0, 4).map(d => fmtDay(d, { weekday: 'short', day: 'numeric', month: 'numeric' })).join(' · ') + (days.length > 4 ? ' …' : '');
+  const answer = await ask({ title: t('„{title}“ aus deinen Rezepten löschen?', { title: cur.r.title }), ok: t('Löschen'), danger: true,
+    check: days.length ? t('Auch aus dem Essensplan entfernen ({days})', { days: shown }) : '' });
+  if (!answer) return;
   try {
-    const r = await fetch('/api/recipes/saved/' + cur.from.id, { method: 'DELETE', headers: { 'x-lang': LANG } });
+    const r = await fetch('/api/recipes/saved/' + id, { method: 'DELETE', headers: { 'x-lang': LANG } });
     if (!r.ok) throw new Error();
+    if (answer.checked) planned().forEach(date => commit({ type: 'planDel', date }));
     invalidateKnown(); dlg.close();
     toast(t('„{title}“ gelöscht', { title: cur.r.title }));
     if (app.view === 'recipes') renderLibrary(true);
