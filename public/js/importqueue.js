@@ -92,7 +92,7 @@ export function setupImportQueue({ review, report, canAutoOpen }) {
     }
   }
 
-  async function enqueue(text, { open = false, replace = null, rescan = false, onReport = report } = {}) {
+  async function enqueue(text, { open = false, replace = null, rescan = false, title = '', onReport = report } = {}) {
     if (submitting) {
       if (rescan) onReport(t('Ein Import wird gerade angelegt. Versuche es gleich erneut.'), true);
       return false;
@@ -115,7 +115,7 @@ export function setupImportQueue({ review, report, canAutoOpen }) {
     try {
       const result = await api('/api/import/queue', { urls });
       if (replace) entries = entries.filter(entry => entry.id !== replace);
-      const added = result.jobs.map(job => ({ ...job, status: 'pending', detail: '' }));
+      const added = result.jobs.map(job => ({ ...job, status: 'pending', detail: '', ...(title ? { title } : {}) }));
       entries.push(...added);
       if (open && added.length === 1 && (rescan || entries.filter(entry => entry.status === 'pending').length === 1)) autoOpen = added[0].id;
       notify();
@@ -139,7 +139,7 @@ export function setupImportQueue({ review, report, canAutoOpen }) {
     const entry = entries.find(candidate => candidate.id === button?.dataset.id);
     if (!entry) return;
     if (button.dataset.act === 'review' && entry.status === 'ready') review(entry.result, entry);
-    if (button.dataset.act === 'retry' && entry.status === 'failed') enqueue(entry.url, { replace: entry.id });
+    if (button.dataset.act === 'retry' && entry.status === 'failed') enqueue(entry.url, { replace: entry.id, title: entry.title });
     if (button.dataset.act === 'remove' && entry.status !== 'pending') remove(entry.id);
   });
   addEventListener('online', () => schedule(0));

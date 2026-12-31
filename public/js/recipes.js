@@ -77,7 +77,9 @@ const impMsg = (message, error = false) => {
   box.className = 'msg' + (error ? ' err' : '');
 };
 const queue = setupImportQueue({
-  review: (recipe, entry) => showRecipe(recipe, { kind: 'import', source: entry.url, queueId: entry.id }),
+  // Neu gescannt: Der Titel bleibt, damit beim Speichern das vorhandene Rezept ersetzt wird und kein zweites entsteht
+  review: (recipe, entry) => showRecipe(entry.title ? { ...recipe, title: entry.title } : recipe,
+    { kind: 'import', source: entry.url, queueId: entry.id, keepTitle: !!entry.title }),
   report: impMsg,
   canAutoOpen: () => !document.querySelector('dialog[open]')
 });
@@ -205,6 +207,7 @@ $('#rRescan').addEventListener('click', async () => {
     const queued = await queue.enqueue(current.r.source || current.from.source, {
       open: true,
       rescan: true,
+      title: current.from.kind === 'saved' || current.from.keepTitle ? current.r.title : '',
       onReport: (message, error) => { if (cur === current && dlg.open) rMsg(esc(message), error); }
     });
     if (queued && cur === current && dlg.open) {

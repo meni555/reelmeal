@@ -84,38 +84,48 @@ function wrap(text, size, bold, maxW) {
 }
 
 // ---------- Seitenaufbau ----------
+// Die Spalten laufen unabhängig voneinander; was unten nicht mehr passt, geht auf der nächsten Seite weiter.
 function recipeLayout(data, photo, width) {
-  const ops = [];
+  const pageH = CONTENT_H * width / CONTENT_W;
+  const pages = [[]];
   const locale = labels[LANG];
   const items = data.withIngredients ? data.items : [];
   const steps = data.withSteps ? data.steps : [];
 
-  const block = (text, x, y, w, size, { bold = false, color = INK, spacing = 0, right = false } = {}) => {
+  const lineHeight = size => size * 1.2 + 1.7;
+  const linesOf = (text, w, size) => {
     const clean = sanitize(text);
-    if (!clean.trim()) return 0;
-    const lineH = size * 1.2 + 1.7;
-    const lines = wrap(clean, size, bold, w);
+    return clean.trim() ? wrap(clean, size, false, w) : [];
+  };
+  const heightOf = (text, w, size) => linesOf(text, w, size).length * lineHeight(size);
+  const block = (at, text, x, w, size, { color = INK, spacing = 0, right = false } = {}) => {
+    const lines = linesOf(text, w, size);
     lines.forEach((line, i) => {
-      const left = right ? x + w - textWidth(line, size, bold) : x;
-      const baseline = -(y + size + i * lineH);
-      ops.push(`BT ${rgb(color)} rg /${bold ? 'F2' : 'F1'} ${size} Tf ${spacing} Tc 1 0 0 1 ${left.toFixed(2)} ${baseline.toFixed(2)} Tm (${literal(line)}) Tj ET`);
+      const left = right ? x + w - textWidth(line, size, false) : x;
+      const baseline = -(at.y + size + i * lineHeight(size));
+      pages[at.page].push(`BT ${rgb(color)} rg /F1 ${size} Tf ${spacing} Tc 1 0 0 1 ${left.toFixed(2)} ${baseline.toFixed(2)} Tm (${literal(line)}) Tj ET`);
     });
-    return lines.length * lineH;
+    return lines.length * lineHeight(size);
   };
-  const rule = (x, y, w, color = RULE, weight = 0.6) => {
-    ops.push(`${rgb(color)} RG ${weight} w ${x} ${-y} m ${(x + w).toFixed(2)} ${-y} l S`);
+  const rule = (at, x, w, color = RULE, weight = 0.6) => {
+    pages[at.page].push(`${rgb(color)} RG ${weight} w ${x.toFixed(2)} ${(-at.y).toFixed(2)} m ${(x + w).toFixed(2)} ${(-at.y).toFixed(2)} l S`);
   };
-  const heading = (title, x, y, w) => {
-    const height = block(title.toUpperCase(), x, y, w, 9.5, { color: MUTED, spacing: 1 });
-    rule(x, y + height + 3, w, MUTED);
-    return y + height + 8;
+  const ensure = (at, h) => {
+    if (at.y + h <= pageH || at.y === 0) return;
+    at.page++; at.y = 0;
+    if (!pages[at.page]) pages.push([]);
+  };
+  const heading = (at, title, x, w) => {
+    at.y += block(at, title.toUpperCase(), x, w, 9.5, { color: MUTED, spacing: 1 }) + 3;
+    rule(at, x, w, MUTED);
+    at.y += 5;
   };
 
-  let y = 0;
-  rule(0, y, width, INK, 1.5);
-  y += 11;
-  y += block('REELMEAL', 0, y, width, 8, { color: MUTED, spacing: 1.7 }) + 5;
-  y += block(data.title || t('Rezept'), 0, y, width, 30) + 10;
+  const at = { page: 0, y: 0 };
+  rule(at, 0, width, INK, 1.5);
+  at.y += 11;
+  at.y += block(at, 'REELMEAL', 0, width, 8, { color: MUTED, spacing: 1.7 }) + 5;
+  at.y += block(at, data.title || t('Rezept'), 0, width, 30) + 10;
 
   const facts = [
     data.servings > 0 ? locale.servings(data.servings) : data.scale > 0 && data.scale !== 1 ? `×${data.scale}` : '',
@@ -123,54 +133,61 @@ function recipeLayout(data, photo, width) {
     steps.length ? locale.steps(steps.length) : ''
   ].filter(Boolean);
   if (facts.length) {
-    rule(0, y, width);
-    y += 5;
-    y += block(facts.join('   ·   '), 0, y, width, 10, { color: MUTED }) + 5;
+    rule(at, 0, width);
+    at.y += 5;
+    at.y += block(at, facts.join('   ·   '), 0, width, 10, { color: MUTED }) + 5;
   }
-  rule(0, y, width);
-  y += 12;
+  rule(at, 0, width);
+  at.y += 12;
 
   if (photo) {
     const height = width * PHOTO_H / CONTENT_W;
-    ops.push(`q ${width.toFixed(2)} 0 0 ${height.toFixed(2)} 0 ${(-(y + height)).toFixed(2)} cm /Im0 Do Q`);
-    y += height + 14;
+    pages[0].push(`q ${width.toFixed(2)} 0 0 ${height.toFixed(2)} 0 ${(-(at.y + height)).toFixed(2)} cm /Im0 Do Q`);
+    at.y += height + 14;
   }
-  if (data.intro) y += block(data.intro, 0, y, width, 10.5, { color: MUTED }) + 12;
+  if (data.intro) at.y += block(at, data.intro, 0, width, 10.5, { color: MUTED }) + 12;
 
   const gap = 20;
   const ingredientWidth = items.length && steps.length ? (width - gap) * 0.4 : width;
-  let left = y;
+  const left = { ...at }, right = { ...at };
   if (items.length) {
-    left = heading(locale.ingredientHeading, 0, left, ingredientWidth);
+    ensure(left, 60);
+    heading(left, locale.ingredientHeading, 0, ingredientWidth);
     for (const { name, note } of items) {
       const noteWidth = note ? ingredientWidth * 0.37 : 0;
-      const nameHeight = block(name, 0, left, ingredientWidth - noteWidth - (note ? 8 : 0), 10);
-      const noteHeight = note ? block(note, ingredientWidth - noteWidth, left, noteWidth, 9.5, { color: MUTED, right: true }) : 0;
-      left += Math.max(nameHeight, noteHeight) + 4;
-      rule(0, left, ingredientWidth);
-      left += 5;
+      const nameWidth = ingredientWidth - noteWidth - (note ? 8 : 0);
+      const height = Math.max(heightOf(name, nameWidth, 10), note ? heightOf(note, noteWidth, 9.5) : 0);
+      ensure(left, height + 4);
+      block(left, name, 0, nameWidth, 10);
+      if (note) block(left, note, ingredientWidth - noteWidth, noteWidth, 9.5, { color: MUTED, right: true });
+      left.y += height + 4;
+      rule(left, 0, ingredientWidth);
+      left.y += 5;
     }
   }
-
-  let right = y;
   if (steps.length) {
     const x = items.length ? ingredientWidth + gap : 0;
     const columnWidth = width - x;
     const indent = Math.max(24, textWidth(`${steps.length}.`, 10, false) + 6);
-    right = heading(locale.method, x, right, columnWidth);
+    ensure(right, 60);
+    heading(right, locale.method, x, columnWidth);
     steps.forEach((step, index) => {
-      const numberHeight = block(`${index + 1}.`, x, right, indent, 10, { color: MUTED });
-      const stepHeight = block(step, x + indent, right, columnWidth - indent, 10.5);
-      right += Math.max(numberHeight, stepHeight) + 7;
+      const height = Math.max(lineHeight(10), heightOf(step, columnWidth - indent, 10.5));
+      ensure(right, height);
+      block(right, `${index + 1}.`, x, indent, 10, { color: MUTED });
+      block(right, step, x + indent, columnWidth - indent, 10.5);
+      right.y += height + 7;
     });
   }
 
-  y = Math.max(left, right);
+  const end = left.page > right.page || (left.page === right.page && left.y > right.y) ? left : right;
   if (data.withSource && data.source) {
-    y = heading(t('Quelle'), 0, y + 9, width);
-    y += block(data.source, 0, y, width, 9.5, { color: MUTED });
+    end.y += 9;
+    ensure(end, 24 + heightOf(data.source, width, 9.5));
+    heading(end, t('Quelle'), 0, width);
+    block(end, data.source, 0, width, 9.5, { color: MUTED });
   }
-  return { ops, height: y };
+  return pages;
 }
 
 // ---------- Foto ----------
@@ -266,17 +283,18 @@ function fileName(title) {
 
 export async function recipePdf(data) {
   const photo = data.withPhoto === false ? null : await loadPhoto(data.image);
-  let width = CONTENT_W;
-  let layout = recipeLayout(data, photo, width);
-  // Widen before scaling so dense recipes use the available A4 width.
-  for (let attempt = 0; layout.height * CONTENT_W / width > CONTENT_H && attempt < 8; attempt++) {
-    width *= Math.min(2, Math.max(1.05, layout.height * CONTENT_W / (width * CONTENT_H)));
-    layout = recipeLayout(data, photo, width);
+  // Möglichst eine Seite: die Schrift schrumpft dafür höchstens auf 80 % (gut 8 pt). Reicht das nicht, volle Größe auf mehreren Seiten.
+  let zoom = 1, layout = recipeLayout(data, photo, CONTENT_W);
+  for (let z = 0.98; layout.length > 1 && z > 0.79; z -= 0.02) {
+    const smaller = recipeLayout(data, photo, CONTENT_W / z);
+    if (smaller.length === 1) { layout = smaller; zoom = z; }
   }
-  const scale = Math.min(CONTENT_W / width, CONTENT_H / layout.height);
-  const page = [`q ${scale} 0 0 ${scale} ${MARGIN} ${PAGE_H - MARGIN} cm`, ...layout.ops, 'Q'];
+  const pages = layout.map((ops, i) => [
+    `q ${zoom.toFixed(4)} 0 0 ${zoom.toFixed(4)} ${MARGIN} ${(PAGE_H - MARGIN).toFixed(2)} cm`, ...ops, 'Q',
+    layout.length > 1 ? `BT ${rgb(MUTED)} rg /F1 8 Tf 1 0 0 1 ${MARGIN} 16 Tm (${i + 1} / ${layout.length}) Tj ET` : ''
+  ]);
   return {
-    blob: buildPdf({ pages: [page], photo, title: data.title || t('Rezept') }),
+    blob: buildPdf({ pages, photo, title: data.title || t('Rezept') }),
     name: fileName(data.title)
   };
 }

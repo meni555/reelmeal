@@ -883,10 +883,12 @@ async function loadVideo(url, progress = () => {}) {
     const ext = path.extname(file).slice(1).toLowerCase();
     const loadMs = Date.now() - t0;
     progress('Ton wird verschriftet …');
-    const stt = STT_PROVIDER === 'openai'
-      ? await transcribeCloudVideo(file, dir)
-      : await transcribe(await fs.readFile(file), ext === 'webm' ? 'audio/webm' : ext === 'ogg' || ext === 'opus' ? 'audio/ogg' : 'audio/mp4', { long: true })
-        .catch(e => { if (e.status === 503) throw e; console.error('Video-Mitschrift fehlgeschlagen:', e.message); return { text: '', device: 'keine', why: e.message, ms: 0 }; });
+    // Ohne Mitschrift zählt nur die Beschreibung. Bei OpenAI nur, wenn dort genug steht – sonst den Fehler zeigen
+    const captionOnly = STT_PROVIDER !== 'openai' || String(info.description || '').trim().length >= 80;
+    const stt = await (STT_PROVIDER === 'openai'
+      ? transcribeCloudVideo(file, dir)
+      : transcribe(await fs.readFile(file), ext === 'webm' ? 'audio/webm' : ext === 'ogg' || ext === 'opus' ? 'audio/ogg' : 'audio/mp4', { long: true }))
+        .catch(e => { if (e.status === 503 || !captionOnly) throw e; console.error('Video-Mitschrift fehlgeschlagen:', e.message); return { text: '', device: 'keine', why: e.message, ms: 0 }; });
     const title = clean(info.title || info.fulltitle, 300), description = String(info.description || '').slice(0, 8000);
     const uploader = clean(info.uploader || info.channel || info.uploader_id, 100);
     console.log(`Video: ${info.extractor_key || '?'} ${Math.round(info.duration || 0)} s, ${Math.round(media.size / 1024)} KB, geladen in ${loadMs} ms, ` +
