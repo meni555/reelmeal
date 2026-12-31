@@ -180,11 +180,25 @@ z. B. für ein Küchen-Display, das Rezepte per Sprachbefehl zeigt. `&cook=1` ö
 In der Zubereitung lassen sich Schritte abhaken (das Gerät merkt sie sich 12 Stunden), und unter jedem Schritt stehen die darin
 genannten Zutaten mit der Menge für die gewählten Portionen. Hat ein Rezept keine Portionsangabe, gibt es stattdessen einen Faktor (×½ … ×10).
 
+## Datenspeicher
+
+Normalerweise liegen Liste, Essensplan und Rezepte als JSON-Dateien in `data/`. Unter **Mehr → Datenspeicher** lässt sich umstellen auf:
+
+- **SQLite:** eine Datei, `data/reelmeal.sqlite`, kein Server nötig.
+- **MySQL / MariaDB** oder **PostgreSQL**, auch auf einem anderen Rechner. Die Datenbank muss es geben; ReelMeal legt darin die Tabelle `reelmeal_documents` an. MySQL 8 braucht eingeschaltetes TLS.
+
+Beim Umstellen werden die aktuellen Daten kopiert und geprüft, erst dann wird gewechselt. Liegen im Ziel schon ReelMeal-Daten, fragt die App, welche gelten sollen. Der alte Speicher bleibt unverändert liegen, der Weg zurück ist also offen.
+
+- Fotos, API-Keys, Tokens und Sicherungen bleiben immer in `data/`. Die Wahl selbst samt Datenbank-Passwort steht in `data/storage.json` (Rechte 600).
+- Fällt die Datenbank im Betrieb aus, bleiben Änderungen im Arbeitsspeicher und werden nachgeschrieben. Ist sie beim Start weg, wartet ReelMeal, statt mit einer leeren Liste zu beginnen. Zurück zu den Dateien: `data/storage.json` löschen.
+- Jede Datenbank nur mit einer ReelMeal-Instanz benutzen. Eine zweite wird erkannt und überschreibt nichts.
+
 ## Sicherungen
 
 Der Server legt Sicherungen der Liste in `data/backups/` ab: stündlich (nur wenn sich etwas geändert hat), bei jedem Start
 und direkt vor dem Löschen abgehakter Einträge. Sie bleiben 7 Tage (`BACKUP_KEEP_DAYS`). Rezepte werden stündlich mitgesichert.
-Wiederherstellen: Container stoppen, gewünschte `list-….json` über `data/list.json` kopieren.
+Wiederherstellen: Container stoppen, gewünschte `list-….json` über `data/list.json` kopieren
+(bei einem anderen Datenspeicher zusätzlich `data/storage.json` löschen, danach in der App wieder umstellen und die Daten dort überschreiben).
 
 „Erledigte löschen“ und „Einkauf abschließen“ fragen vorher nach und lassen sich danach noch einige Sekunden rückgängig machen.
 

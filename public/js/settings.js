@@ -7,6 +7,7 @@ import { t, tg, LANG_PREF, fmtNum } from './i18n.js';
 
 onEnter('more', () => {
   loadMealie();
+  loadStorage();
   $('#langSel').value = LANG_PREF;
   $('#deviceName').value = state.devices[device] || '';
   $('#defServings').textContent = state.settings.servings || 2;
@@ -146,6 +147,64 @@ $('#mlSave').addEventListener('click', () => {
 $('#mlTokenDel').addEventListener('click', async () => {
   if (!await ask({ title: t('Gespeicherten Mealie-Token löschen?'), ok: t('Löschen'), danger: true })) return;
   saveMealieCfg({ token: '' }, t('Token gelöscht.'));
+});
+
+// ---------- Datenspeicher ----------
+let stStatus = null;
+const ST_PORT = { mysql: 3306, postgres: 5432 };
+const stMsg = (text, err) => { const m = $('#stMsg'); m.textContent = text || ''; m.className = 'msg' + (err ? ' err' : ''); };
+const stName = type => $(`#stType option[value="${type}"]`).textContent;
+async function loadStorage() {
+  stMsg(''); $('#stPass').value = '';
+  try { stStatus = await getJSON('/api/storage'); } catch { stStatus = null; $('#stHint').textContent = t('Offline – Speicher-Einstellungen nicht verfügbar.'); $('#stActions').hidden = true; return; }
+  const s = stStatus;
+  $('#stType').value = s.type;
+  $('#stHost').value = s.host || ''; $('#stPort').value = s.port || ''; $('#stDb').value = s.database || ''; $('#stUser').value = s.user || ''; $('#stTls').value = s.tls || 'off';
+  renderStorage();
+}
+function renderStorage() {
+  if (!stStatus) return;
+  const type = $('#stType').value, server = type in ST_PORT;
+  $('#stServer').hidden = !server;
+  $('#stPort').placeholder = ST_PORT[type] || '';
+  $('#stPass').placeholder = server && stStatus.passwordSet ? t('gespeichert') : '';
+  $('#stChoice').hidden = true;
+  $('#stActions').hidden = !server && type === stStatus.type;
+  $('#stTest').hidden = !server;
+  const where = stName(stStatus.type) + (stStatus.host ? ` – ${stStatus.host}/${stStatus.database}` : '');
+  $('#stHint').textContent = t('Aktiv: {label}.', { label: where }) + (stStatus.error ? ` ⚠ ${stStatus.error} ` + t('Änderungen sind vorgemerkt und werden nachgeschrieben. Den Server solange nicht neu starten.') : '');
+}
+const stForm = () => ({ type: $('#stType').value, host: $('#stHost').value.trim(), port: $('#stPort').value, database: $('#stDb').value.trim(), user: $('#stUser').value.trim(), password: $('#stPass').value, tls: $('#stTls').value });
+$('#stType').addEventListener('change', () => { stMsg(''); $('#stPort').value = ''; renderStorage(); });
+const stFound = n => t('Dort liegen schon ReelMeal-Daten: {items} Artikel und {recipes} Rezepte.', n);
+async function stRun(work) {
+  const buttons = $$('#storageSettings button');
+  buttons.forEach(b => { b.disabled = true; });
+  stMsg(t('Verbinde …'));
+  try { await work(); } catch (e) { stMsg(e.message, true); }
+  buttons.forEach(b => { b.disabled = false; });
+}
+$('#stTest').addEventListener('click', () => stRun(async () => {
+  const r = await api('/api/storage/test', stForm());
+  stMsg(t('✓ Verbindung klappt.') + ' ' + (r.existing ? stFound(r.existing) : t('Dort liegen noch keine ReelMeal-Daten.')));
+}));
+const stSwitch = mode => stRun(async () => {
+  const r = await api('/api/storage', { ...stForm(), mode });
+  if (r.existing) {
+    stMsg(stFound(r.existing) + ' ' + t('Was soll gelten?'));
+    $('#stChoice').hidden = false; $('#stActions').hidden = true;
+    return;
+  }
+  invalidateKnown();
+  await loadStorage();
+  stMsg(t('✓ Umgestellt. Der alte Speicher bleibt unverändert liegen.'));
+});
+$('#stSave').addEventListener('click', () => stSwitch());
+$('#stCopy').addEventListener('click', async () => {
+  if (await ask({ title: t('Daten dort überschreiben?'), text: t('Liste, Plan und Rezepte im neuen Speicher werden durch die aktuellen ersetzt.'), ok: t('Überschreiben'), danger: true })) stSwitch('copy');
+});
+$('#stUse').addEventListener('click', async () => {
+  if (await ask({ title: t('Daten von dort übernehmen?'), text: t('Auf allen Geräten erscheinen Liste, Plan und Rezepte aus dem neuen Speicher statt der aktuellen. Vorher wird eine Sicherung angelegt.'), ok: t('Übernehmen'), danger: true })) stSwitch('use');
 });
 
 // ---------- Märkte & Laufweg ----------

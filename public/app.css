@@ -505,3 +505,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .auto-del { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .auto-del[hidden] { display: none; }
 .form label.check-row { display: flex; flex-direction: row; justify-content: flex-start; margin-top: 0; font-size: 1rem; color: var(--ink); }
+/* Mehr → Datenspeicher */
+.st-host { display: grid; grid-template-columns: 1fr 110px; gap: 12px; }
+.st-host input { width: 100%; min-width: 0; }
+#stServer[hidden], #stChoice[hidden], #stActions[hidden] { display: none; }

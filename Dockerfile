@@ -23,7 +23,7 @@ COPY picnic ./picnic
 RUN python3 -m venv /opt/picnic \
   && /opt/picnic/bin/pip install --no-cache-dir -r picnic/requirements.txt curl-cffi==0.18.0
 ENV PICNIC_PYTHON=/opt/picnic/bin/python REWE_FETCH_PYTHON=/opt/picnic/bin/python
-COPY server.js recipe-calories.js seed.json ./
+COPY server.js storage.js recipe-calories.js seed.json ./
 COPY public ./public
 RUN mkdir -p /data && chown node:node /data
 USER node

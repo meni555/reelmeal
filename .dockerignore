@@ -2,6 +2,7 @@
 !package.json
 !package-lock.json
 !server.js
+!storage.js
 !seed.json
 !public/
 !picnic/

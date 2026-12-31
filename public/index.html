@@ -146,6 +146,35 @@
       <button class="btn primary" id="mlSave" type="button">Prüfen und speichern</button>
     </div>
 
+    <div class="card form" id="storageSettings">
+      <h2>Datenspeicher</h2>
+      <p class="hint">Wo Liste, Essensplan und Rezepte liegen. Fotos, API-Keys und Sicherungen bleiben immer im Datenordner auf deinem Server.</p>
+      <label>Speichern in<select id="stType">
+        <option value="json">Dateien (Standard)</option>
+        <option value="sqlite">SQLite (eine Datei, kein Server nötig)</option>
+        <option value="mysql">MySQL / MariaDB</option>
+        <option value="postgres">PostgreSQL</option>
+      </select></label>
+      <div class="form" id="stServer" hidden>
+        <div class="st-host">
+          <label>Server<input type="text" id="stHost" placeholder="192.168.1.10" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="255"></label>
+          <label>Port<input type="number" id="stPort" min="1" max="65535" inputmode="numeric"></label>
+        </div>
+        <label>Datenbank<input type="text" id="stDb" placeholder="reelmeal" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128"></label>
+        <label>Benutzer<input type="text" id="stUser" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="128"></label>
+        <label>Passwort<input type="password" id="stPass" autocomplete="off" maxlength="500"></label>
+        <label>Verschlüsselung (TLS)<select id="stTls"><option value="off">Aus</option><option value="on">An, ohne Zertifikatsprüfung</option><option value="verify">An, mit Zertifikatsprüfung</option></select></label>
+        <p class="hint">Die Datenbank muss es schon geben. ReelMeal legt darin eine eigene Tabelle an.</p>
+      </div>
+      <p class="hint" id="stHint"></p>
+      <p class="msg" id="stMsg" role="status"></p>
+      <div id="stChoice" class="form" hidden>
+        <button class="btn primary" id="stCopy" type="button">Aktuelle Daten dorthin übertragen</button>
+        <button class="btn" id="stUse" type="button">Daten von dort übernehmen</button>
+      </div>
+      <div class="actions-row" id="stActions"><button class="btn" id="stTest" type="button">Testen</button><button class="btn primary" id="stSave" type="button">Umstellen</button></div>
+    </div>
+
     <div class="card form" id="picnicSettings">
       <h2>Picnic</h2>
       <p class="hint">Rezeptzutaten aus Einkaufsliste und Essensplan mit dem Picnic-Warenkorb synchronisieren.</p>

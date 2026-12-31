@@ -9,6 +9,8 @@
   "dependencies": {
     "@anthropic-ai/sdk": "1.13.0",
     "jpeg-js": "0.4.4",
+    "mysql2": "3.27.0",
+    "pg": "8.23.1",
     "web-push": "3.6.7"
   },
   "license": "AGPL-3.0-or-later",

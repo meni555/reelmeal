@@ -232,11 +232,25 @@ for example from a kitchen display that shows recipes on a voice command. `&cook
 In the method you can tick off steps (the device remembers them for 12 hours), and each step lists the ingredients it mentions
 with the amount for the chosen servings. Recipes without a serving count get a multiplier instead (×½ … ×10).
 
+## Data storage
+
+By default the list, meal plan and recipes are JSON files in `data/`. Under **More → Data storage** you can switch to:
+
+- **SQLite:** one file, `data/reelmeal.sqlite`, no server needed.
+- **MySQL / MariaDB** or **PostgreSQL**, also on another machine. The database must exist; ReelMeal creates the table `reelmeal_documents` in it. MySQL 8 needs TLS turned on.
+
+Switching copies the current data and checks it before changing over. If the target already holds ReelMeal data, the app asks which data to keep. The old storage is left untouched, so you can switch back.
+
+- Photos, API keys, tokens and backups always stay in `data/`. The choice itself, including the database password, is in `data/storage.json` (mode 600).
+- If the database goes down while ReelMeal is running, changes are kept in memory and written once it is back. If it is down at startup, ReelMeal waits for it instead of starting with an empty list. To start with the files again, delete `data/storage.json`.
+- Use each database with one ReelMeal instance only. A second instance is detected and does not overwrite the data.
+
 ## Backups
 
 The server keeps snapshots of the list in `data/backups/`: every hour (only if something changed), on every start
 and right before ticked items are deleted. They are kept for 7 days (`BACKUP_KEEP_DAYS`). Recipes are backed up hourly too.
-To restore, stop the container and copy the wanted `list-….json` over `data/list.json`.
+To restore, stop the container and copy the wanted `list-….json` over `data/list.json`
+(with another data storage, also delete `data/storage.json`, then switch again in the app and overwrite the data there).
 
 Deleting ticked items and finishing a shopping trip ask for confirmation first, and can still be undone for a few seconds.
 

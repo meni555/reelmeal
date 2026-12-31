@@ -14,6 +14,7 @@ import jpeg from 'jpeg-js';
 import { GROUPS, OLD_GROUPS, PANTRY_RE, classify, keywordGroup, nameKey } from './public/shared/groups.js';
 import { mergeNotes, scaleNote, addLabel } from './public/shared/qty.js';
 import { normalize, applyOp, expiredItems, clean, canSee, canSeeSub } from './public/shared/ops.js';
+import { createStorage, storageError } from './storage.js';
 import { createPicnic } from './picnic/service.js';
 import { CALORIE_PROPERTY, CALORIE_PROMPT, recipeCalories, structuredCalories, validateCalories } from './recipe-calories.js';
 import { parseSpoken, guessTab } from './public/shared/speech.js';
@@ -21,7 +22,6 @@ import { parseSpoken, guessTab } from './public/shared/speech.js';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
-const DATA_FILE = path.join(DATA_DIR, 'list.json');
 const OLLAMA_URL = (process.env.OLLAMA_URL || '').replace(/\/+$/, '');
 const OLLAMA_MODEL = process.env.OLLAMA_MODEL || 'qwen3.5:4b';
 const WHISPER_URL = (process.env.WHISPER_URL || '').replace(/\/+$/, '');          // CPU
@@ -30,7 +30,6 @@ const STT_PROVIDER = process.env.STT_PROVIDER || 'whisper';
 if (!['whisper', 'openai'].includes(STT_PROVIDER)) throw new Error('STT_PROVIDER muss whisper oder openai sein.');
 const OPENAI_STT_MODEL = process.env.OPENAI_STT_MODEL || 'gpt-transcribe';
 const OPENAI_STT_MAX_BYTES = 25_000_000;
-const RECIPES_FILE = path.join(DATA_DIR, 'recipes.json');
 const PUSH_FILE = path.join(DATA_DIR, 'push.json');
 const PUSH_DELAY = Number(process.env.PUSH_DELAY_SECONDS || 30) * 1000;
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'mailto:reelmeal@example.com';
@@ -95,6 +94,8 @@ const aiLabel = (c = aiConfig()) => (c ? `${PROVIDERS[c.provider].label} (${c.mo
 const cloudAI = () => CLOUD.includes(aiConfig()?.provider); // starke Modelle: ihren Abteilungen/Vorrat-Angaben trauen
 
 // ---------- Speicher ----------
+// Dateien, SQLite oder Datenbank-Server (storage.js), einstellbar unter Mehr → Datenspeicher
+const storage = createStorage(DATA_DIR);
 let state = normalize({});
 
 function newId() { return crypto.randomBytes(6).toString('hex'); }
@@ -107,36 +108,27 @@ function migrateGroup(tab, group, name) {
   return keywordGroup(name, tab) || 'Sonstiges';
 }
 
-async function loadState() {
-  let fresh = false;
-  try {
-    state = JSON.parse(await fs.readFile(DATA_FILE, 'utf8'));
-  } catch {
+async function loadState(saved) {
+  const fresh = !saved;
+  if (fresh) {
     const seed = JSON.parse(await fs.readFile(path.join(__dirname, 'seed.json'), 'utf8'));
-    state = { version: 1, items: seed.map(([tab, group, name, note]) => ({ id: newId(), tab, group, name, note: note || '', checked: false })) };
-    fresh = true;
+    saved = { version: 1, items: seed.map(([tab, group, name, note]) => ({ id: newId(), tab, group, name, note: note || '', checked: false })) };
   }
-  normalize(state);
-  let migrated = fresh;
+  if (setState(saved) || fresh) { state.version++; await saveState(); }
+}
+// Geladenen Stand übernehmen und auf den heutigen Aufbau bringen; true, wenn sich dabei etwas geändert hat
+function setState(saved) {
+  state = normalize(saved);
+  let migrated = false;
   for (const it of state.items) {
     const g = migrateGroup(it.tab, it.group, it.name);
     if (g !== it.group) { it.group = g; migrated = true; }
     const k = nameKey(it.name);
     if (!state.history[k]) { state.history[k] = { name: it.name, tab: it.tab, group: it.group, count: 1, last: Date.now() }; migrated = true; }
   }
-  if (migrated) { state.version++; await saveState(); }
+  return migrated;
 }
-
-let saving = Promise.resolve();
-function saveState() {
-  saving = saving.then(async () => {
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    const tmp = DATA_FILE + '.tmp';
-    await fs.writeFile(tmp, JSON.stringify(state, null, 1));
-    await fs.rename(tmp, DATA_FILE);
-  }).catch(e => console.error('Speichern fehlgeschlagen:', e));
-  return saving;
-}
+const saveState = () => storage.save('list', state);
 
 // ---------- Sicherungen ----------
 // Stündlich (nur wenn sich etwas geändert hat), beim Start und direkt vor „Erledigte löschen“;
@@ -146,11 +138,10 @@ const BACKUP_DAYS = Number(process.env.BACKUP_KEEP_DAYS || 7);
 let backedUpVersion = -1;
 async function backup(reason = '') {
   if (!reason && state.version === backedUpVersion) return;
-  await saving;
   await fs.mkdir(BACKUP_DIR, { recursive: true });
   const stamp = new Date().toISOString().slice(0, 19).replace(/:/g, '-');
   await fs.writeFile(path.join(BACKUP_DIR, `list-${stamp}${reason ? '-' + reason : ''}.json`), JSON.stringify(state));
-  if (!reason || reason === 'start') await fs.copyFile(RECIPES_FILE, path.join(BACKUP_DIR, `recipes-${stamp}.json`)).catch(() => {});
+  if (reason !== 'vor-loeschen') await fs.writeFile(path.join(BACKUP_DIR, `recipes-${stamp}.json`), JSON.stringify(recipes));
   backedUpVersion = state.version;
   const cutoff = Date.now() - BACKUP_DAYS * 864e5;
   for (const f of await fs.readdir(BACKUP_DIR)) {
@@ -162,17 +153,8 @@ async function backup(reason = '') {
 // ---------- Geräte ----------
 // Ohne Anmeldung: Jedes Gerät hat eine ID und einen geheimen Schlüssel. Beim ersten Kontakt wird der Schlüssel
 // (als Hash) an die ID gebunden; private Unterlisten bekommt nur, wer den passenden Schlüssel mitschickt.
-const DEVICES_FILE = path.join(DATA_DIR, 'devices.json');
 let deviceKeys = {};
-async function loadDeviceKeys() { try { deviceKeys = JSON.parse(await fs.readFile(DEVICES_FILE, 'utf8')); } catch {} }
-let savingKeys = Promise.resolve();
-function saveDeviceKeys() {
-  savingKeys = savingKeys.then(async () => {
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.writeFile(DEVICES_FILE + '.tmp', JSON.stringify(deviceKeys), { mode: 0o600 });
-    await fs.rename(DEVICES_FILE + '.tmp', DEVICES_FILE);
-  }).catch(e => console.error('Geräte speichern fehlgeschlagen:', e));
-}
+const saveDeviceKeys = () => storage.save('devices', deviceKeys);
 function viewerOf(req) {
   const c = /(?:^|;\s*)rmdev=([\w-]{8,64})\.([\w-]{24,128})(?:;|$)/.exec(req.headers.cookie || ''); // Live-Kanal
   const id = String(req.headers['x-device'] || c?.[1] || '');
@@ -1116,24 +1098,19 @@ async function voiceItems(text) {
 
 // ---------- Bekannte Rezepte (lokal gespeichert + Mealie) ----------
 let recipes = [];
-async function loadRecipes() {
-  try { recipes = JSON.parse(await fs.readFile(RECIPES_FILE, 'utf8')); } catch { recipes = []; }
+async function loadRecipes(saved) {
+  if (setRecipes(saved)) await saveRecipes();
+}
+function setRecipes(saved) {
+  recipes = saved || [];
   let changed = false;
   for (const r of recipes) for (const it of r.items) {
     const g = migrateGroup('lebensmittel', it.group, it.name);
     if (g !== it.group) { it.group = g; changed = true; }
   }
-  if (changed) await saveRecipes();
+  return changed;
 }
-let savingRecipes = Promise.resolve();
-function saveRecipes() {
-  savingRecipes = savingRecipes.then(async () => {
-    await fs.mkdir(DATA_DIR, { recursive: true });
-    await fs.writeFile(RECIPES_FILE + '.tmp', JSON.stringify(recipes, null, 1));
-    await fs.rename(RECIPES_FILE + '.tmp', RECIPES_FILE);
-  }).catch(e => console.error('Rezepte speichern fehlgeschlagen:', e));
-  return savingRecipes;
-}
+const saveRecipes = () => storage.save('recipes', recipes);
 async function storeRecipe(body) {
   const r = tidy(body, true);
   if (!r.title || !r.items.length) throw Object.assign(new Error('Rezept braucht Titel und Zutaten.'), { status: 400 });
@@ -1449,6 +1426,17 @@ async function readBody(req, limit) {
 
 // Meldungen für die englische Oberfläche (App schickt x-lang: en). Quelltexte bleiben deutsch.
 const EN_MSG = [
+  [/^Datenbank-Server nicht erreichbar\.$/, 'Database server not reachable.'],
+  [/^Datenbank: Anmeldung abgelehnt.*$/, 'Database: login refused (check user, password and access rights).'],
+  [/^Diese Datenbank gibt es auf dem Server nicht.*$/, 'This database does not exist on the server – please create it first.'],
+  [/^Der Benutzer darf in dieser Datenbank nicht.*$/, 'The user may not read, write or create tables in this database.'],
+  [/^Dieser MySQL-Server verlangt.*$/, 'This MySQL server requires encryption – please turn on TLS.'],
+  [/^Verschlüsselte Verbindung fehlgeschlagen.*$/, 'Encrypted connection failed (check the TLS setting).'],
+  [/^Speicherfehler( \(.*\))?\.$/, 'Storage error$1.'],
+  [/^Eine andere ReelMeal-Instanz schreibt.*$/, 'Another ReelMeal instance is writing to the same database. Stop it and restart this one.'],
+  [/^Bitte Server ohne http.*$/, 'Enter the server without http://, e.g. 192.168.1.10.'], [/^Ungültiger Port\.$/, 'Invalid port.'],
+  [/^Bitte Benutzer und Datenbank eingeben\.$/, 'Enter user and database.'], [/^Bitte das Passwort für diese Datenbank eingeben\.$/, 'Enter the password for this database.'],
+  [/^Dort liegen keine brauchbaren.*$/, 'There is no usable ReelMeal data there.'], [/^Die Daten kamen nicht unverändert an.*$/, 'The data did not arrive unchanged – the previous storage stays in use.'],
   [/^Keine KI-Anbindung eingerichtet \(Mehr → KI-Anbindung\)\.$/, 'No AI provider set up (More → AI provider).'],
   [/^Ollama-Fehler: (.*)$/, 'Ollama error: $1'],
   [/^Die KI hat keine gültige Antwort geliefert\.$/, 'The AI did not return a valid answer.'],
@@ -1669,6 +1657,26 @@ const server = http.createServer(async (req, res) => {
       mealieCfg = next; await saveMealie(); picnic.schedule();
       return json(res, 200, { ...mealieStatus(), total });
     }
+    if (url.pathname === '/api/storage' && req.method === 'GET') {
+      const s = storage.status();
+      return json(res, 200, { ...s, error: trMsg(s.error, req) });
+    }
+    if (url.pathname === '/api/storage/test' && req.method === 'POST') return json(res, 200, await storage.test(await readBody(req, 5000)));
+    if (url.pathname === '/api/storage' && req.method === 'POST') {
+      const b = await readBody(req, 5000);
+      await backup('vor-umstellung');
+      const r = await storage.switchTo(b, b.mode, {
+        current: () => ({ list: state, recipes, devices: deviceKeys }),
+        adopt: docs => {
+          const version = state.version;
+          setState(docs.list); setRecipes(docs.recipes);
+          deviceKeys = { ...docs.devices, ...deviceKeys }; // Geräte, die gerade verbunden sind, behalten ihren Schlüssel
+          state.version = Math.max(version, state.version) + 1; // Geräte übernehmen nur neuere Stände
+        }
+      });
+      if (r.switched) { console.log('Datenspeicher:', storage.status().type); broadcast(); picnic.schedule(); }
+      return json(res, 200, { ...r, status: storage.status() });
+    }
     if (url.pathname === '/api/ai' && req.method === 'GET') return json(res, 200, aiStatus());
     if (url.pathname === '/api/ai' && req.method === 'POST') {
       const b = await readBody(req, 5000);
@@ -1734,11 +1742,20 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-await loadState();
-await loadDeviceKeys();
+// Datenbank nicht erreichbar: warten statt mit leerer Liste zu starten (die App zeigt solange ihren letzten Stand)
+async function openStorage() {
+  for (;;) {
+    try { return await storage.load(); }
+    catch (e) { console.error('Speicher nicht verfügbar:', storageError(e), '– neuer Versuch in 10 s'); }
+    await new Promise(r => setTimeout(r, 10_000));
+  }
+}
+const stored = await openStorage();
+deviceKeys = stored.devices || {};
+await loadState(stored.list);
 await loadAI();
 await loadMealie();
-await loadRecipes();
+await loadRecipes(stored.recipes);
 await picnic.start();
 await loadPush();
 updateYtdlp(); setInterval(updateYtdlp, 24 * 3600 * 1000).unref();
