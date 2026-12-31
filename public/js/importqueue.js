@@ -1,9 +1,10 @@
-import { $, esc, app, api, getJSON, icon } from './core.js';
+import { $, esc, app, api, uploadFile, getJSON, icon } from './core.js';
 import { t } from './i18n.js';
 
 const STORAGE = 'reelmeal-recipe-imports';
 const BATCH_SIZE = 20;
 const MAX_ENTRIES = 40;
+const PDF_BYTES = 25_000_000;
 
 function parseLinks(text) {
   return text.trim().split(/\s+/).filter(Boolean).map(raw => {
@@ -38,14 +39,14 @@ export function setupImportQueue({ review, report, canAutoOpen }) {
     const summary = t('{n} ausstehend · {ready} bereit · {errors} fehlgeschlagen', { n: pending, ready, errors: entries.length - pending - ready });
     if ($('#impQueueSummary').textContent !== summary) $('#impQueueSummary').textContent = summary;
     const priorFocus = list.contains(document.activeElement) ? document.activeElement.dataset : null;
-    list.innerHTML = entries.map(({ id, url, status, result, detail }) => {
+    list.innerHTML = entries.map(({ id, url, file, status, result, detail }) => {
       const title = result?.title || url;
       const description = status === 'pending' ? detail || t('In Warteschlange')
         : status === 'ready' ? t('Bereit zur Prüfung') : detail || t('Import fehlgeschlagen');
       return `<li><div class="imp-info"><b>${esc(title)}</b><small class="${status === 'failed' ? 'imp-error' : ''}">${esc(description)}</small></div>
         <div class="imp-controls">
           ${status === 'ready' ? `<button class="btn" type="button" data-id="${id}" data-act="review">${t('Rezept prüfen')}</button>`
-            : status === 'failed' ? `<button class="btn" type="button" data-id="${id}" data-act="retry">${t('Erneut versuchen')}</button>` : ''}
+            : status === 'failed' && !file ? `<button class="btn" type="button" data-id="${id}" data-act="retry">${t('Erneut versuchen')}</button>` : ''}
           ${status !== 'pending' ? `<button class="icon-btn" type="button" data-id="${id}" data-act="remove" aria-label="${t('Entfernen')}">${icon('x')}</button>` : ''}
         </div></li>`;
     }).join('');
@@ -130,6 +131,28 @@ export function setupImportQueue({ review, report, canAutoOpen }) {
     }
   }
 
+  // PDFs laufen in derselben Warteschlange; url ist hier der Dateiname (nur Anzeige)
+  async function enqueuePdfs(files) {
+    if (files.length > BATCH_SIZE) return report(t('Höchstens 20 PDFs auf einmal.'), true);
+    if (entries.length + files.length > MAX_ENTRIES) return report(t('Zu wenig Platz in der Warteschlange. Entferne zuerst fertige Einträge.'), true);
+    const errors = [], single = files.length === 1 && !entries.some(entry => entry.status === 'pending');
+    report(t('PDF wird hochgeladen …'));
+    for (const file of files) {
+      try {
+        if (file.size > PDF_BYTES) throw new Error(t('„{name}“ ist zu groß (max. 25 MB).', { name: file.name }));
+        const { id } = await uploadFile('/api/import/pdf', file, 'application/pdf');
+        entries.push({ id, url: file.name || 'PDF', file: true, status: 'pending', detail: '' });
+        if (single) autoOpen = id;
+        notify();
+        schedule(0);
+      } catch (error) {
+        errors.push(!navigator.onLine ? t('Offline – zum Importieren wird eine Verbindung gebraucht.')
+          : files.length > 1 && !error.message.includes(file.name) ? `${file.name}: ${error.message}` : error.message);
+      }
+    }
+    report([...new Set(errors)].join(' '), errors.length > 0);
+  }
+
   function remove(id) {
     entries = entries.filter(entry => entry.id !== id);
     notify();
@@ -145,5 +168,5 @@ export function setupImportQueue({ review, report, canAutoOpen }) {
   addEventListener('online', () => schedule(0));
   render();
   schedule(0);
-  return { enqueue, saved: remove };
+  return { enqueue, enqueuePdfs, saved: remove };
 }

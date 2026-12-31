@@ -15,6 +15,7 @@ import { GROUPS, OLD_GROUPS, PANTRY_RE, classify, keywordGroup, nameKey } from '
 import { mergeNotes, scaleNote, addLabel } from './public/shared/qty.js';
 import { normalize, applyOp, expiredItems, clean, canSee, canSeeSub } from './public/shared/ops.js';
 import { createStorage, storageError } from './storage.js';
+import { isPdf, pdfInfo, pdfText, pdfPages, pdfPhoto } from './pdf.js';
 import { createPicnic } from './picnic/service.js';
 import { CALORIE_PROPERTY, CALORIE_PROMPT, recipeCalories, structuredCalories, validateCalories } from './recipe-calories.js';
 import { parseSpoken, guessTab } from './public/shared/speech.js';
@@ -662,6 +663,70 @@ async function importFromImage(dataUrl) {
   return { ...tidy(out, cloudAI()), ...(calories ? { calories } : {}) };
 }
 
+// ---------- Rezept aus PDF ----------
+// Text-PDFs gehen als Text an die KI (klappt mit jedem Anbieter), gescannte als Seitenbilder.
+const PDF_BYTES = 25_000_000;
+const PDF_SYSTEM = `Du bekommst den Text oder die Seiten eines PDFs mit einem Rezept (evtl. in einer anderen Sprache).
+Erstelle daraus das Rezept auf Deutsch: Titel, Portionen, Zutaten als Einkaufslisten-Einträge und die Zubereitung in Schritten.
+Ein Eintrag pro Zutat, Artikelnamen kurz (ohne Mengen und Zubereitungshinweise), passende Supermarkt-Abteilung.
+Der Text kann mehrspaltig sein: Dann stehen Zutaten und Zubereitung nebeneinander in derselben Zeile.
+Mengen genau übernehmen, auch bloße Stückzahlen ("1 Zwiebel" → note "1"); ist keine Menge genannt, bleibt note leer – nichts erfinden.
+Grundzutaten wie Salz, Öl, Wasser mit pantry=true. Kopf- und Fußzeilen, Werbung und Links ignorieren.
+Enthält das PDF mehrere Rezepte, nimm nur das erste vollständige.
+Ist kein Rezept erkennbar, gib leere items und steps zurück.`;
+
+async function importFromPdf(file, dir, progress = () => {}) {
+  const cfg = aiConfig();
+  if (!cfg) throw Object.assign(new Error('Für den PDF-Import wird eine KI-Anbindung benötigt (Mehr → KI-Anbindung).'), { status: 422 });
+  progress('PDF wird gelesen …');
+  const info = await pdfInfo(file), text = await pdfText(file);
+  const scanned = (text.match(/\p{L}/gu) || []).length < 80;
+  const local = cfg.provider === 'ollama', maxPages = local ? 3 : 8; // lokal passt weniger ins Kontextfenster
+  const ask = async content => {
+    progress(`KI liest das Rezept (${aiLabel()}) …`);
+    return askAI(content, PDF_SCHEMA, PDF_SYSTEM + CALORIE_PROMPT, cfg);
+  };
+  const fromPages = async () => ask([
+    ...(await pdfPages(file, dir, local ? 1400 : 1600)).map(b => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: b.toString('base64') } })),
+    { type: 'text', text: 'Lies das Rezept auf diesen PDF-Seiten.' }
+  ]);
+  let out, viaPages = scanned;
+  if (scanned) {
+    if (info.pages > maxPages) throw Object.assign(new Error(`Das gescannte PDF hat zu viele Seiten (max. ${maxPages}) – bitte nur die Seiten mit dem Rezept wählen.`), { status: 422 });
+    out = await fromPages();
+  } else {
+    // Lieber ablehnen als still nur den Anfang auswerten
+    if (text.length > (cloudAI() ? 60000 : 15000)) throw Object.assign(new Error('Das PDF ist zu lang – bitte nur die Seiten mit dem Rezept wählen.'), { status: 422 });
+    out = await ask([{ type: 'text', text: `Text des PDFs:\n\n${text}` }]);
+    // Rezept als Bild im PDF, nur Beiwerk als Text
+    if (!out.items?.length && info.pages <= maxPages && cfg.provider !== 'deepseek') { out = await fromPages(); viaPages = true; }
+  }
+  const calories = recipeCalories(out.calories, [['text', text]], null, viaPages);
+  const image = viaPages ? null : await pdfImage(file, dir, info).catch(e => { console.error('PDF-Foto:', e.message); return null; });
+  return { ...tidy({ ...out, servings: out.servings || null }, cloudAI()),
+    steps: (Array.isArray(out.steps) ? out.steps : []).map(x => clean(x, 1000)).filter(Boolean).slice(0, 40),
+    ...(calories ? { calories } : {}), ...image };
+}
+async function pdfImage(file, dir, info) {
+  const found = await pdfPhoto(file, dir, info);
+  if (!found) return null;
+  const jpg = found.jpg ? found.file : path.join(dir, 'photo.jpg');
+  if (!found.jpg) await runFfmpeg(['-v', 'error', '-i', found.file, '-q:v', '3', jpg]);
+  if ((await fs.stat(jpg)).size > IMG_BYTES) return null;
+  return storeImage(await fs.readFile(jpg));
+}
+async function startPdfJob(buf) {
+  if (!isPdf(buf)) throw Object.assign(new Error('Das ist keine PDF-Datei.'), { status: 400 });
+  requireQueueSpace();
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'pdf-')); // auf der Platte warten lassen, nicht im Speicher
+  const cleanup = () => fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  try {
+    const file = path.join(dir, 'input.pdf');
+    await fs.writeFile(file, buf);
+    return startJob(progress => importFromPdf(file, dir, progress).finally(cleanup));
+  } catch (e) { await cleanup(); throw e; }
+}
+
 // ---------- Rezept aus Kurzvideo (YouTube Shorts, Instagram Reels, TikTok) ----------
 // yt-dlp lädt nur die Tonspur (bzw. das kleinste Video), die Spracherkennung verschriftet, die KI macht aus
 // Beschreibung + Mitschrift Zutaten und Zubereitung.
@@ -703,6 +768,10 @@ const VIDEO_SCHEMA = {
   },
   required: ['title', 'servings', 'steps', 'items', 'calories'],
   additionalProperties: false
+};
+const PDF_SCHEMA = {
+  ...VIDEO_SCHEMA,
+  properties: { ...VIDEO_SCHEMA.properties, servings: { type: 'integer', description: 'Portionen laut Rezept, 0 wenn nicht genannt' } }
 };
 const VIDEO_SYSTEM = `Du bekommst Titel, Beschreibung und die automatische Mitschrift eines kurzen Kochvideos (oft Deutsch, evtl. andere Sprache).
 Erstelle daraus das Rezept auf Deutsch: Titel, Zutaten als Einkaufslisten-Einträge und die Zubereitung in kurzen Schritten.
@@ -816,20 +885,24 @@ function normalizeImportURL(value) {
     return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.href : null;
   } catch { return null; }
 }
-function startImportJob(url) {
+function requireQueueSpace() {
   if (queuedImports >= MAX_PENDING_IMPORTS)
     throw Object.assign(new Error('Die Import-Warteschlange ist voll. Versuche es später erneut.'), { status: 429 });
-  const id = newId(), isVideo = isVideoUrl(url);
+}
+const startImportJob = url => startJob(progress => {
+  if (isVideoUrl(url)) return loadVideo(url, progress);
+  progress('Rezept wird gelesen …');
+  return importFromUrl(url);
+});
+function startJob(work) {
+  requireQueueSpace();
+  const id = newId();
   const job = { t: Date.now(), stage: 'Wartet auf einen anderen Import …', done: false };
   importJobs.set(id, job);
   queuedImports++;
   importQueue = importQueue.then(async () => {
     try {
-      if (isVideo) job.result = await loadVideo(url, stage => { job.stage = stage; });
-      else {
-        job.stage = 'Rezept wird gelesen …';
-        job.result = await importFromUrl(url);
-      }
+      job.result = await work(stage => { job.stage = stage; });
     } catch (error) {
       console.error('Rezeptimport:', error.message);
       job.error = error.message || 'Fehler';
@@ -1455,6 +1528,13 @@ const EN_MSG = [
   [/^Kein Rezept auf der Seite gefunden.*$/, 'No recipe found on the page (other pages need an AI provider).'],
   [/^Für den Screenshot-Import wird eine KI-Anbindung benötigt.*$/, 'Screenshot import needs an AI provider (More → AI provider).'],
   [/^Bild konnte nicht gelesen werden.*$/, 'Could not read the image (PNG, JPEG, WebP or GIF).'],
+  [/^PDF-Import ist nicht installiert.*$/, 'PDF import is not installed (poppler-utils missing).'],
+  [/^Das PDF ist mit einem Passwort geschützt\.$/, 'The PDF is password-protected.'],
+  [/^Das PDF konnte nicht gelesen werden\.$/, 'Could not read the PDF.'], [/^Das ist keine PDF-Datei\.$/, 'This is not a PDF file.'],
+  [/^Für den PDF-Import wird eine KI-Anbindung benötigt.*$/, 'PDF import needs an AI provider (More → AI provider).'],
+  [/^Das gescannte PDF hat zu viele Seiten \(max\. (\d+)\).*$/, 'The scanned PDF has too many pages (max. $1) – please choose only the pages with the recipe.'],
+  [/^Das PDF ist zu lang.*$/, 'The PDF is too long – please choose only the pages with the recipe.'],
+  [/^PDF wird gelesen …$/, 'Reading the PDF …'],
   [/^Wartet auf einen anderen Import …$/, 'Waiting for another import …'],
   [/^Rezept wird gelesen …$/, 'Reading the recipe …'],
   [/^Die Import-Warteschlange ist voll\. Versuche es später erneut\.$/, 'The import queue is full. Try again later.'],
@@ -1726,6 +1806,9 @@ const server = http.createServer(async (req, res) => {
       if (queuedImports + unique.length > MAX_PENDING_IMPORTS)
         return json(res, 429, { error: trMsg('Die Import-Warteschlange ist voll. Versuche es später erneut.', req) });
       return json(res, 202, { jobs: unique.map(url => ({ url, id: startImportJob(url) })) });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/import/pdf') {
+      return json(res, 202, { id: await startPdfJob(await readRaw(req, PDF_BYTES)) });
     }
     if (req.method === 'POST' && url.pathname === '/api/import') {
       const body = await readBody(req, 15_000_000);

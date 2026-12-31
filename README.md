@@ -22,7 +22,7 @@ Navigation at the bottom: **List · Plan · Recipes · More**.
   - Optional: delete ticked items automatically after a number of hours or days you choose (**More → Shopping list**, off by default).
 - **Plan:** one meal per day. Ingredients go onto the list scaled to the planned servings, and a weekly plan can be suggested.
 - **Recipes:**
-  - Import from a link, an Instagram Reel or YouTube Short, or a photo.
+  - Import from a link, an Instagram Reel or YouTube Short, a photo, or a PDF.
   - A searchable library of saved and Mealie recipes, each with a photo of the dish.
   - One recipe sheet for everything: rescale servings and deselect ingredients. Pantry staples and items already on the list start deselected.
   - The sheet also shows the steps and has "add to list", "plan" (pick a day) and delete.
@@ -92,6 +92,8 @@ Recipes are read by the AI provider chosen under **More → AI provider**. With 
 Aisles are assigned from a keyword list (`WORDS` in `public/shared/groups.js`) and learn from your corrections.
 
 - **Links:** pages with structured recipe data (Chefkoch, Lecker, …) work without any AI.
+- **PDFs:** need an AI provider. Ingredients, steps, servings and the photo of the dish are taken over. Scanned PDFs are read as images, so the model
+  has to understand images (max. 8 pages, 3 with Ollama). You can choose several files (max. 25 MB each); each file becomes one recipe.
 - **Screenshots and other pages:** need an AI provider. The first import after a pause takes longer because Ollama has to load the model.
 
 ### AI providers
@@ -321,6 +323,7 @@ version as a service, share your changes. The bundled font Plus Jakarta Sans is 
 
 ### Structure
 
+- `pdf.js` – reads PDFs (text, page images, photo) with poppler-utils.
 - `server.js` – HTTP server, sync (SSE), AI, Whisper, video import, Mealie, push.
 - `public/shared/` – logic shared by server and client:
   - changes (`ops.js`), aisles (`groups.js`) and quantities (`qty.js`);

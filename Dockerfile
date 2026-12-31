@@ -15,7 +15,7 @@ RUN mkdir -p /opt/yt-dlp && node -e " \
     .then(b => require('fs').writeFileSync('/opt/yt-dlp/yt-dlp', Buffer.from(b), { mode: 0o755 }));" \
   && chown -R node:node /opt/yt-dlp
 ENV YTDLP_PATH=/opt/yt-dlp/yt-dlp
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates ffmpeg python3-venv \
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates ffmpeg poppler-utils python3-venv \
   && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
@@ -23,7 +23,7 @@ COPY picnic ./picnic
 RUN python3 -m venv /opt/picnic \
   && /opt/picnic/bin/pip install --no-cache-dir -r picnic/requirements.txt curl-cffi==0.18.0
 ENV PICNIC_PYTHON=/opt/picnic/bin/python REWE_FETCH_PYTHON=/opt/picnic/bin/python
-COPY server.js storage.js recipe-calories.js seed.json ./
+COPY server.js storage.js pdf.js recipe-calories.js seed.json ./
 COPY public ./public
 RUN mkdir -p /data && chown node:node /data
 USER node

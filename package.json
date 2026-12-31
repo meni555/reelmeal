@@ -14,7 +14,7 @@
     "web-push": "3.6.7"
   },
   "license": "AGPL-3.0-or-later",
-  "description": "ReelMeal – self-hosted shared shopping list with meal planning and recipe import from links, Reels, Shorts and photos",
+  "description": "ReelMeal – self-hosted shared shopping list with meal planning and recipe import from links, Reels, Shorts, photos and PDFs",
   "repository": {
     "type": "git",
     "url": "https://github.com/meni555/reelmeal.git"

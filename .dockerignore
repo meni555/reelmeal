@@ -3,6 +3,7 @@
 !package-lock.json
 !server.js
 !storage.js
+!pdf.js
 !seed.json
 !public/
 !picnic/

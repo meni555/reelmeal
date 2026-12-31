@@ -79,7 +79,7 @@ const impMsg = (message, error = false) => {
 const queue = setupImportQueue({
   // Neu gescannt: Der Titel bleibt, damit beim Speichern das vorhandene Rezept ersetzt wird und kein zweites entsteht
   review: (recipe, entry) => showRecipe(entry.title ? { ...recipe, title: entry.title } : recipe,
-    { kind: 'import', source: entry.url, queueId: entry.id, keepTitle: !!entry.title }),
+    { kind: 'import', source: entry.file ? '' : entry.url, queueId: entry.id, keepTitle: !!entry.title }),
   report: impMsg,
   canAutoOpen: () => !document.querySelector('dialog[open]')
 });
@@ -109,6 +109,15 @@ $('#impFile').addEventListener('change', async function () {
   } catch (error) {
     impMsg(navigator.onLine ? error.message : t('Offline – zum Importieren wird eine Verbindung gebraucht.'), true);
   } finally { button.disabled = false; }
+});
+$('#impPdf').addEventListener('click', () => $('#impPdfFile').click());
+$('#impPdfFile').addEventListener('change', async function () {
+  const files = [...this.files];
+  this.value = '';
+  if (!files.length) return;
+  const button = $('#impPdf');
+  button.disabled = true;
+  await queue.enqueuePdfs(files).finally(() => { button.disabled = false; });
 });
 function shrink(file) {
   return new Promise((resolve, reject) => {

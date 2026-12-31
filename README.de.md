@@ -17,7 +17,7 @@ Gemeinsame Einkaufsliste zum Abhaken – mit Essensplan und Rezepten. Navigation
   Abgehaktes wandert nach einer Sekunde in „Erledigt“ (dort Zurücksetzen/Löschen). Auf Wunsch löscht ReelMeal es nach einer
   frei wählbaren Zahl von Stunden oder Tagen von selbst (**Mehr → Einkaufsliste**, normalerweise aus).
 - **Plan:** Woche mit einem Essen pro Tag, Zutaten auf die Portionen umgerechnet auf die Liste, Wochenvorschlag.
-- **Rezepte:** Import per Link, Reel/Short oder Foto; Bibliothek (gemerkt + Mealie) mit Suche und Foto des Gerichts. Ein Rezept-Blatt für
+- **Rezepte:** Import per Link, Reel/Short, Foto oder PDF; Bibliothek (gemerkt + Mealie) mit Suche und Foto des Gerichts. Ein Rezept-Blatt für
   alles: Portionen umrechnen, Zutaten abwählen (Vorräte und was schon drauf steht sind abgewählt), Zubereitung,
   „Auf die Liste“, „Planen“ (Tag wählen), Löschen.
 - **Teilen:** Rezept als Text mit Einkaufsliste und Zubereitung kopieren, über den Teilen-Dialog an einen Kontakt schicken
@@ -86,6 +86,8 @@ Rezepte liest der KI-Anbieter, der unter **Mehr → KI-Anbindung** gewählt ist.
 Die Abteilungen werden per Stichwortliste zugeordnet (`WORDS` in `public/shared/groups.js`) und lernen aus Korrekturen.
 
 - **Link:** Seiten mit Rezept-Daten (Chefkoch, Lecker, …) funktionieren auch ganz ohne KI.
+- **PDF:** braucht die KI. Übernommen werden Zutaten, Zubereitung, Portionen und das Foto des Gerichts. Gescannte PDFs werden als Bilder gelesen, das
+  Modell muss also Bilder verstehen (max. 8 Seiten, mit Ollama 3). Mehrere Dateien auf einmal sind möglich (je max. 25 MB); jede Datei wird ein Rezept.
 - **Screenshot und sonstige Seiten:** brauchen die KI. Der erste Import nach einer Pause dauert länger, weil Ollama das Modell erst lädt.
 
 ### KI-Anbieter
@@ -260,6 +262,7 @@ Version als Dienst anbietet, legt seine Änderungen offen. Die mitgelieferte Sch
 
 ### Aufbau
 
+- `pdf.js` – liest PDFs (Text, Seitenbilder, Foto) mit poppler-utils.
 - `server.js` – HTTP-Server, Sync (SSE), KI, Whisper, Video-Import, Mealie, Push.
 - `public/shared/` – gemeinsame Logik für Server und Gerät: Änderungen (`ops.js`), Abteilungen (`groups.js`),
   Mengen (`qty.js`), Eingabe-Parser für Getipptes und Gesprochenes (`speech.js`).
